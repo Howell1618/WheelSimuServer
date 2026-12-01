@@ -24,7 +24,7 @@ jobs:
         if: matrix.target == 'net472'
         shell: pwsh
         run: |
-          nuget restore WheelSimuServer/WheelSimuServer.sln -NonInteractive
+          nuget restore WheelSimuServer/WheelSimuServer/packages.config -PackagesDirectory WheelSimuServer/packages -NonInteractive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           msbuild WheelSimuServer/WheelSimuServer/WheelSimuServer.vbproj /p:Configuration=Release /p:Platform=x86 /p:SignManifests=false /p:GenerateManifests=false /p:OutputPath=bin/ci/
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
