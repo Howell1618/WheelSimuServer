@@ -1,0 +1,59 @@
+name: Server Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [server7-preview]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [net472, net10]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate source baseline
+        shell: pwsh
+        run: |
+          $p = 'WheelSimuServer/WheelSimuServer'
+          foreach ($f in @('sString.vb','Lotus_FFB_256.ico','frmSrv.resx','vJoyInterfaceWrap.dll','vJoyInterface.dll','packages.config')) {
+            if (!(Test-Path "$p/$f")) { throw "6.4.1.2 baseline missing: $f" }
+          }
+          Copy-Item server7-overlay/frmSrv.vb "$p/frmSrv.vb" -Force
+      - name: Build Framework compatibility target
+        if: matrix.target == 'net472'
+        shell: pwsh
+        run: |
+          $p = 'WheelSimuServer/WheelSimuServer'
+          $project = "$p/WheelSimuServer.vbproj"
+          [xml]$xml = Get-Content $project
+          $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+          $ns.AddNamespace('m', $xml.DocumentElement.NamespaceURI)
+          foreach ($node in @($xml.SelectNodes('//m:COMReference', $ns))) { [void]$node.ParentNode.RemoveChild($node) }
+          $xml.Save((Resolve-Path $project))
+          nuget restore WheelSimuServer/WheelSimuServer.sln -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild $project /p:Configuration=Release /p:Platform=AnyCPU /p:PlatformTarget=x86 /p:SignManifests=false /p:GenerateManifests=false /p:OutputPath=bin/ci/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "$p/vJoyInterface.dll" "$p/bin/ci/" -Force
+      - name: Build modern runtime compatibility target
+        if: matrix.target == 'net10'
+        shell: pwsh
+        run: |
+          dotnet publish WheelSimuServer/WheelSimuServer/Server.Modern.vbproj -c Release -r win-x86 --self-contained true -o out/modern
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: WheelSimuServer-${{ matrix.target }}-x86
+          path: |
+            WheelSimuServer/WheelSimuServer/bin/ci/
+            out/modern/
+          if-no-files-found: error
