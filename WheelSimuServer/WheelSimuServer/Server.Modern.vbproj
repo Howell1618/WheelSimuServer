@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x86</PlatformTarget>
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <RootNamespace>WheelSimuServer</RootNamespace>
+    <AssemblyName>WheelSimu Server</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <MyType>WindowsFormsWithCustomSubMain</MyType>
+    <StartupObject>WheelSimuServer.Initial</StartupObject>
+    <ApplicationIcon>Lotus_FFB_256.ico</ApplicationIcon>
+    <ApplicationManifest>My Project\app.manifest</ApplicationManifest>
+    <OptionStrict>Off</OptionStrict>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="frmSrv.vb;frmSrv.Designer.vb;sString.vb;CommonCode.vb;Initial.vb;vJoyInterface.vb;My Project\*.Designer.vb;My Project\AssemblyInfo.vb" />
+    <EmbeddedResource Include="frmSrv.resx"><DependentUpon>frmSrv.vb</DependentUpon></EmbeddedResource>
+    <EmbeddedResource Include="My Project\Resources.resx"><LogicalName>WheelSimuServer.Resources.resources</LogicalName></EmbeddedResource>
+    <PackageReference Include="InTheHand.Net.Bluetooth" Version="4.0.30" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.0" />
+    <Reference Include="vJoyInterfaceWrap"><HintPath>vJoyInterfaceWrap.dll</HintPath></Reference>
+    <None Include="vJoyInterface.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

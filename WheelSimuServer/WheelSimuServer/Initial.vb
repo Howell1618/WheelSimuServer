@@ -1,5 +1,6 @@
 ﻿Module Initial
 
+    <STAThread()>
     Sub Main()
 
         Application.EnableVisualStyles()

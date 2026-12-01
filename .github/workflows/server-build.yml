@@ -1,0 +1,45 @@
+name: Server Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [net472, net10]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - uses: actions/setup-dotnet@v4
+        if: matrix.target == 'net10'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Framework compatibility target
+        if: matrix.target == 'net472'
+        shell: pwsh
+        run: |
+          nuget restore WheelSimuServer/WheelSimuServer.sln -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild WheelSimuServer/WheelSimuServer/WheelSimuServer.vbproj /p:Configuration=Release /p:Platform=x86 /p:SignManifests=false /p:GenerateManifests=false /p:OutputPath=bin/ci/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item WheelSimuServer/WheelSimuServer/vJoyInterface.dll WheelSimuServer/WheelSimuServer/bin/ci/ -Force
+      - name: Build modern runtime compatibility target
+        if: matrix.target == 'net10'
+        shell: pwsh
+        run: |
+          dotnet publish WheelSimuServer/WheelSimuServer/Server.Modern.vbproj -c Release -r win-x86 --self-contained true -o out/modern
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: WheelSimuServer-${{ matrix.target }}-x86
+          path: |
+            WheelSimuServer/WheelSimuServer/bin/ci/
+            out/modern/
+          if-no-files-found: error

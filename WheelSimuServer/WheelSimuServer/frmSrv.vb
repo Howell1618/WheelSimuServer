@@ -3,19 +3,95 @@ Imports System
 Imports System.Net
 Imports System.Net.Sockets
 Imports System.Text
+Imports System.Globalization
+Imports System.Diagnostics
+Imports System.Collections.Generic
 Imports vJoyInterfaceWrap.vJoy
-Imports NetFwTypeLib
 Imports InTheHand.Net.Bluetooth
 Imports InTheHand.Net.Sockets
 
 Public Class frmSrv
 
+    ' WheelSimu 7 preview: LAN discovery, opt-in by starting a Wi-Fi server.
+    Private previewDiscovery As UdpClient
+    Private previewDiscoveryLock As New Object()
+
+    Private Sub StartPreviewDiscovery(ByVal controlPort As Integer, ByVal protocol As String)
+        SyncLock previewDiscoveryLock
+            StopPreviewDiscovery()
+            Try
+                Dim listener As New UdpClient(5052)
+                previewDiscovery = listener
+                Dim worker As New Thread(Sub()
+                    Try
+                        While True
+                            Dim remote As New IPEndPoint(IPAddress.Any, 0)
+                            Dim request = Encoding.UTF8.GetString(listener.Receive(remote))
+                            If request = "WHEELSIMU_DISCOVER_V1" Then
+                                Dim name = Environment.MachineName.Replace("|", "_")
+                                Dim response = Encoding.UTF8.GetBytes("WHEELSIMU_V1|" & name & "|" & controlPort & "|" & protocol)
+                                Dim advertised As IPAddress = IPAddress.Parse(IPData(1).IP)
+                                Using responseSocket As New UdpClient(New IPEndPoint(advertised, 0))
+                                    responseSocket.Send(response, response.Length, remote)
+                                End Using
+                            End If
+                        End While
+                    Catch ex As ObjectDisposedException
+                    Catch ex As SocketException
+                    End Try
+                End Sub)
+                worker.IsBackground = True
+                worker.Start()
+            Catch ex As SocketException
+                ' Manual IP remains available if discovery port is occupied.
+            End Try
+        End SyncLock
+    End Sub
+
+    Private Sub StopPreviewDiscovery()
+        SyncLock previewDiscoveryLock
+            If previewDiscovery IsNot Nothing Then
+                previewDiscovery.Close()
+                previewDiscovery = Nothing
+            End If
+        End SyncLock
+    End Sub
+
+    Private Sub ResetPreviewControls()
+        connectedShown = False
+        Angle = 0
+        XTotalMove = 0
+        Throttle = 0
+        Brake = 0
+        Clutch = 0
+        HandBrake = 0
+        tmpThrottle = 0
+        tmpBrake = 0
+        tmpClutch = 0
+        tmpHandBrake = 0
+        sGearUp = 0
+        sGearDn = 0
+        sTBType = 2
+        Interlocked.Exchange(mFFBData, 0)
+        Try
+            If ReportId > 0 Then js_update("UPDATE")
+        Catch ex As Exception
+        End Try
+    End Sub
+
     Dim mS_Listener As Socket
     Dim mT_Listener As Thread
     'Dim mT_Shower As Thread
     Dim ss As Socket
+    Private serverRunning As Boolean = False
+    Private driverReady As Boolean = False
+    Private lastSequence As Integer = -1
+    Private lastUiTick As Long = 0
+    Private uiPending As Integer = 0
+    Private feedbackBlock As Integer = 0
+    Private Const TimeoutMs As Integer = 1500
+    Private Const MaxFrame As Integer = 512
     Dim mFlag_TCP As Boolean = False
-    Dim mUdpSender As New UdpClient
     Dim mUdpRemoteHost As String
     Dim mUdpRemotePort As Integer = 5050
     Dim mUdpRemotePoint As IPEndPoint
@@ -140,14 +216,7 @@ Public Class frmSrv
             Else
                 gStringInt = 0
             End If
-            '清除残余进程
-            PIDList = ProcessPidOnly("WheelSimu Server").Split(";")
-            MyPID = Process.GetCurrentProcess.Id
-            For Each pid In PIDList
-                If pid <> "" AndAlso pid <> MyPID Then
-                    Process.GetProcessById(pid).Kill()
-                End If
-            Next
+            ' Do not kill another process; vJoy acquisition reports ownership conflicts.
 
             btnStartSrv.Text = sStrings(gStringInt, 26)
             btn_FFB.Text = IIf(mFlag_FFB = True, sStrings(gStringInt, 24), sStrings(gStringInt, 25))
@@ -167,33 +236,16 @@ Public Class frmSrv
             IPData(1) = New IPFormat(0)
 
 
-            IPData(1).IP = System.Net.Dns.GetHostAddresses(strHostName).GetValue(1).ToString()  '获取本机IP地址
-            '取得默认网关不为空的IPv4地址
-            Dim i As Integer
-            For Each item In System.Net.Dns.GetHostAddresses(strHostName)
-                If item.ToString().Length <= 15 AndAlso item.ToString().Length >= 7 AndAlso Not item.ToString().EndsWith(".1") Then
-                    i = IPData(1).PotentialIP.Length
-                    ReDim Preserve IPData(1).PotentialIP(i)
-                    IPData(1).PotentialIP(i - 1) = item.ToString()
-                    'Exit For
-                End If
+            Dim addresses As New List(Of String)
+            For Each ip As IPAddress In Dns.GetHostAddresses(strHostName)
+                If ip.AddressFamily = AddressFamily.InterNetwork AndAlso Not IPAddress.IsLoopback(ip) Then addresses.Add(ip.ToString())
             Next
-            IPData(1).IP = IPData(1).PotentialIP(0)
-
-            If IPData(1).IP.Length <= 15 AndAlso IPData(1).IP.Length >= 7 Then
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 2) & IPData(1).IP, ListBox1)
-
-                If IPData(1).PotentialIP.Length > 2 Then
-                    For i = 1 To IPData(1).PotentialIP.Length - 2
-                        Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 42) & IPData(1).PotentialIP(i), ListBox1)
-                    Next
-                    tboxIP.Text = IPData(1).PotentialIP(1)
-                End If
-
-            Else
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 3) & IPData(1).IP, ListBox1)
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 4), ListBox1)
-            End If
+            IPData(1).IP = If(addresses.Count > 0, addresses(0), "0.0.0.0")
+            IPData(1).PotentialIP = addresses.ToArray()
+            tboxIP.Text = IPData(1).IP
+            For Each ip As String In addresses
+                Main_ShowinListBox(sStrings(gStringInt, 2) & ip, ListBox1)
+            Next
 
             '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -218,6 +270,7 @@ Public Class frmSrv
             End If
 
             vJoy.FfbRegisterGenCB(AddressOf FfbFunction1, Nothing)
+            driverReady = True
 
             Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 10), ListBox1)
             'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
@@ -251,10 +304,21 @@ Public Class frmSrv
         End Try
     End Function
 
+    Private Sub PostUi(ByVal action As System.Action)
+        If IsDisposed OrElse Disposing OrElse Not IsHandleCreated Then Return
+        Try
+            If InvokeRequired Then
+                BeginInvoke(action)
+            Else
+                action()
+            End If
+        Catch ex As InvalidOperationException
+        End Try
+    End Sub
+
     Private Sub ShowErr(ByRef ex)
-        Dim StackFrame As New StackFrame()
-        Dim MethodBase As MethodBase = StackFrame.GetMethod()
-        Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+        Dim message As String = CStr(ex.Message)
+        PostUi(Sub() Main_ShowinListBox(message, ListBox1))
     End Sub
 
     '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -302,12 +366,12 @@ Public Class frmSrv
 
         Try
             ' If no target selected then NO-OP
-            If vJoyDeviceList.SelectedIndex = -1 Then
+            If ReportId < 1 Then
                 Err.Raise(5, "vJoy", sStrings(gStringInt, 7))
             End If
 
             ' Report Id
-            Report.bDevice = vJoyDeviceList.SelectedItem.ToString()
+            Report.bDevice = CByte(ReportId)
 
             Select Case Action
 
@@ -317,10 +381,10 @@ Public Class frmSrv
                     If sTBType = 1 Then
                         '非线性
 
-                        tmpBrake = Brake * (tmpBrake + sTBSkip)
-                        tmpThrottle = Throttle * (tmpThrottle + sTBSkip)
-                        tmpHandBrake = HandBrake * (tmpHandBrake + sTBSkip)
-                        tmpClutch = Clutch * (tmpClutch + sTBSkip)
+                        tmpBrake = If(Brake > 0, Math.Min(vJoyAxisMax, tmpBrake + sTBSkip), 0)
+                        tmpThrottle = If(Throttle > 0, Math.Min(vJoyAxisMax, tmpThrottle + sTBSkip), 0)
+                        tmpHandBrake = If(HandBrake > 0, Math.Min(vJoyAxisMax, tmpHandBrake + sTBSkip), 0)
+                        tmpClutch = If(Clutch > 0, Math.Min(vJoyAxisMax, tmpClutch + sTBSkip), 0)
                         If tmpBrake > vJoyAxisMax Then tmpBrake = vJoyAxisMax
                         If tmpThrottle > vJoyAxisMax Then tmpThrottle = vJoyAxisMax
                         If tmpHandBrake > vJoyAxisMax Then tmpHandBrake = vJoyAxisMax
@@ -339,12 +403,9 @@ Public Class frmSrv
                     End If
                     'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
 
-                    Report.AxisX = 16384 + XTotalMove * SingleX * DRatio  '(vJoyAxisMax /2) + (CInt(Angle) - WheelOffset) * SingleX
-                    If Report.AxisX > vJoyAxisMax Then
-                        Report.AxisX = vJoyAxisMax
-                    ElseIf Report.AxisX < -vJoyAxisMax Then
-                        Report.AxisX = -vJoyAxisMax
-                    End If
+                    Dim axis As Double = 16384.0 + XTotalMove * SingleX * Interlocked.CompareExchange(DRatio, 0.0, 0.0)
+                    Report.AxisX = CInt(Math.Max(0.0, Math.Min(CDbl(vJoyAxisMax), axis)))
+
                     Report.AxisY = tmpThrottle
                     Report.AxisZ = tmpBrake
                     Report.AxisXRot = tmpHandBrake
@@ -357,7 +418,7 @@ Public Class frmSrv
 
                 Case "INIT"
                     ' Axes
-                    Report.AxisX = 0
+                    Report.AxisX = vJoyAxisMax \ 2
                     Report.AxisY = 0
                     Report.AxisZ = 0
                     Report.AxisXRot = 0
@@ -389,8 +450,7 @@ Public Class frmSrv
             Next
 
             'Send info to selected vJoy Device
-            vJoy.UpdateVJD(ReportId, Report)
-            js_update = True
+            js_update = vJoy.UpdateVJD(ReportId, Report)
 
 
         Catch ex As Exception
@@ -404,276 +464,286 @@ Public Class frmSrv
 
     '服务端
 
-    Dim LastStr As String
-    Public Sub Child_WaitData(ByVal i As Integer)
-        Dim localEndPoint As IPEndPoint
+    Private Function IsRunning() As Boolean
+        Return Volatile.Read(serverRunning)
+    End Function
+
+    Private Function AgeMs(ByVal tick As Long) As Double
+        Return (Stopwatch.GetTimestamp() - tick) * 1000.0 / Stopwatch.Frequency
+    End Function
+
+    Private Sub Status(ByVal state As Integer, Optional ByVal log As Integer = 0)
+        PostUi(Sub()
+                   If Not IsRunning() Then Return
+                   lblCntState.Text = sStrings(gStringInt, state)
+                   If log <> 0 Then Main_ShowinListBox(sStrings(gStringInt, log), ListBox1)
+               End Sub)
+    End Sub
+
+    Private Sub CloseTransport()
         Try
-            If mConnectMode = 0 Then
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 45), ListBox1)
-                InitialBluetooth()
+            If ss IsNot Nothing Then ss.Close()
+        Catch
+        End Try
+        Try
+            If mS_Listener IsNot Nothing Then mS_Listener.Close()
+        Catch
+        End Try
+        Try
+            If mBluetoothClient IsNot Nothing Then mBluetoothClient.Dispose()
+        Catch
+        End Try
+        Try
+            If mBluetoothListener IsNot Nothing Then mBluetoothListener.Stop()
+        Catch
+        End Try
+        StopPreviewDiscovery()
+    End Sub
 
-            Else
-                IPData(i).Port = GetPort()
-                If mFlag_TCP Then
-                    mS_Listener = New Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) '使用TCP协议
-                    localEndPoint = New IPEndPoint(IPAddress.Parse(IPData(i).IP), IPData(i).Port) ' 指定IP和Port (应该是本机IP)
-                Else
-                    mS_Listener = New Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) '使用UDP协议
-                    IPData(i).Port += 1
-                    localEndPoint = New IPEndPoint(IPAddress.Parse(IPData(i).IP), IPData(i).Port) ' 指定IP和Port (应该是本机IP) 5050用不了？
-                End If
-
-                mS_Listener.Bind(localEndPoint)  ' 绑定到该Socket
-
-
-                If mFlag_TCP Then
-                    mS_Listener.Listen(10)  ' 侦听，同时最多接受100个连接   tcp
-                Else
-                    Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 34) & IPData(i).IP & ":" & CStr(IPData(i).Port), ListBox1)
-                End If
-
-            End If
-
-            Child_CreateNewThreadToAwaitMsg()
-
-
-        Catch ex As Exception
-
-            TryTimes += 1
-            If TryTimes > 10 Then
-                '防止一直开不起一直在exception循环
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 40), ListBox1)
+    Private Sub StopServer()
+        Volatile.Write(serverRunning, False)
+        CloseTransport()
+        If mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive Then
+            If Not mT_Listener.Join(2000) Then
+                Main_ShowinListBox("Worker still stopping; restart blocked.", ListBox1)
                 Return
             End If
-
-            '如果是手机端自行中断，则建立新的线程等待连接 (或UDP模式找不到Port)
-            If Not mFlag_TCP OrElse (Not btnStartSrv.Text = sStrings(gStringInt, 26) AndAlso mFlag_Close = False) Then
-                If mConnectMode = 0 Then
-                    mBluetoothListener.Dispose()
-                Else
-                    mS_Listener.Dispose()
-                End If
-
-                mT_Listener = New Thread(AddressOf Child_WaitData) '建立新的线程
-                mT_Listener.Start(1)  '启动线程
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinTextBox), sStrings(gStringInt, 11), lblCntState)
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 12), ListBox1)
-                TryTimes = 0
-            End If
-
-
-        End Try
+        End If
+        mT_Listener = Nothing
+        ResetPreviewControls()
     End Sub
 
-
-    Private Sub Child_CreateNewThreadToAwaitMsg()
-        Dim mT_AwaitMsg As Thread
-
+    Private Sub RunServer()
         Try
-            mT_AwaitMsg = New Thread(AddressOf Child_AwaitMsg)
-            mT_AwaitMsg.Start()
-
-        Catch ex As Exception
-
-        End Try
-    End Sub
-
-    Private Sub Child_AwaitMsg()
-
-
-        Dim TmpStr As String
-        Dim RcvStr As String
-        Dim bytes() As Byte ' 用来存储接收到的字节
-        Dim SplitFlag As Integer
-        Dim result As Integer
-        Dim NumGet As Integer
-
-        'bluetooth
-        Dim peerStream As NetworkStream
-
-
-        Try
-            If mConnectMode = 0 Then
-
-                mBluetoothClient = mBluetoothListener.AcceptBluetoothClient() '等待手机蓝牙连接
-                'mIsBluetoothConnected = mBluetoothClient.Connected '断了自动退出，不用检测
-
-            ElseIf mFlag_TCP Then
-                ss = mS_Listener.Accept()  '若接收到,则创建一个新的Socket与之连接
-                ss.ReceiveTimeout = 5000    'tcp
+            If mConnectMode = 1 AndAlso Not mFlag_TCP Then
+                RunUdp()
             Else
-                ss = mS_Listener
-
-                'While (Not mUdpConnected)
-                '首条信息内容是IP和端口
-                ReDim bytes(255)
-                NumGet = ss.Receive(bytes)
-                TmpStr = Encoding.UTF8.GetString(bytes, 0, NumGet)
-                If TmpStr.Contains(":") Then
-                    mUdpRemoteHost = TmpStr.Split(":")(0)
-                    mUdpRemotePort = TmpStr.Split(":")(1)
-                    mUdpRemotePoint = New IPEndPoint(IPAddress.Parse(mUdpRemoteHost), mUdpRemotePort)
-                    'ss.Connect(mUdpRemotePoint)
-                    mUdpConnected = True
-                    Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 41), ListBox1)
-                End If
-
-
-                ' End While
+                While IsRunning()
+                    Try
+                        If mConnectMode = 0 Then
+                            mBluetoothClient = mBluetoothListener.AcceptBluetoothClient()
+                            If Not IsRunning() Then Exit While
+                            RunStream(mBluetoothClient.GetStream())
+                        Else
+                            ss = mS_Listener.Accept()
+                            If Not IsRunning() Then Exit While
+                            ss.NoDelay = True
+                            Using stream As New NetworkStream(ss, False)
+                                RunStream(stream)
+                            End Using
+                        End If
+                    Catch ex As Exception
+                        If IsRunning() Then
+                            Status(11, 12)
+                            Thread.Sleep(100)
+                        End If
+                    Finally
+                        ResetPreviewControls()
+                        If ss IsNot Nothing Then
+                            Try
+                                ss.Close()
+                            Catch
+                            End Try
+                            ss = Nothing
+                        End If
+                        If mBluetoothClient IsNot Nothing Then
+                            Try
+                                mBluetoothClient.Dispose()
+                            Catch
+                            End Try
+                            mBluetoothClient = Nothing
+                        End If
+                    End Try
+                End While
             End If
-
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinTextBox), sStrings(gStringInt, 13), lblCntState)
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 14), ListBox1)
-
-            While (True)
-                ReDim bytes(255)
-                If mConnectMode = 0 Then
-                    peerStream = mBluetoothClient.GetStream()
-                    NumGet = peerStream.Read(bytes, 0, 255)
-
-                Else
-                    NumGet = ss.Receive(bytes)  ' 接收数据，若用ss.send(Byte()),则发送数据
-
-                End If
-
-                TmpStr = Encoding.UTF8.GetString(bytes, 0, NumGet)  '微信官方文档指明使用 UTF-8 编码
-                TmpStr = Trim(Replace(TmpStr, Chr(0), ""))  '过滤0在前面/后面
-                TmpStr = LastStr & TmpStr '将上一条不完全的信息合并
-
-                LastStr = ""
-
-                SplitFlag = InStr(TmpStr, "@")
-                Do Until SplitFlag = 0
-                    RcvStr = Mid(TmpStr, 1, SplitFlag - 1)
-                    Call ProcessStr(RcvStr)
-                    'ShowStr = DirectCast((ss.RemoteEndPoint), System.Net.IPEndPoint).ToString & " ：" & RcvStr
-                    'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), RcvStr, ListBox1)   'DEBUG 将收到的控制信号显示到ListBox上
-
-                    'Count += 1
-                    TmpStr = Mid(TmpStr, SplitFlag + 1)
-                    SplitFlag = InStr(TmpStr, "@")
-                Loop
-                '256字节塞满了就不会有asc="0"空字符，如果没满就会出现，过滤掉控制符
-
-                LastStr = Trim(Replace(TmpStr, Chr(0), ""))
-
-                '回复
-                bytes = Encoding.UTF8.GetBytes("OK:" & "FF=" & mFFBData & ",CC=" & sCheckCode & "@")
-                mFFBData = 0
-                ReDim Preserve bytes(63)
-                If mConnectMode = 0 Then
-                    mBluetoothClient.GetStream.Write(bytes, 0, bytes.Length)
-
-                ElseIf mFlag_TCP Then
-                    result = ss.Send(bytes)
-                ElseIf mUdpConnected Then
-                    result = mUdpSender.Send(bytes, bytes.Length, mUdpRemotePoint)
-                End If
-
-            End While
-
         Catch ex As Exception
-            TmpStr = ex.Message
-            '如果是手机端自行中断，则建立新的线程等待连接
-            If Not btnStartSrv.Text = sStrings(gStringInt, 26) AndAlso mFlag_Close = False Then
-                If mConnectMode = 0 Then
-                    mBluetoothListener.Dispose()
-                Else
-                    mS_Listener.Dispose()
-                End If
-                mT_Listener = New Thread(AddressOf Child_WaitData) '建立新的线程
-                mT_Listener.Start(1)  '启动线程
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinTextBox), sStrings(gStringInt, 11), lblCntState)
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 12), ListBox1)
-            End If
-
+            If IsRunning() Then ShowErr(ex)
+        Finally
+            Volatile.Write(serverRunning, False)
+            CloseTransport()
+            ResetPreviewControls()
+            PostUi(Sub()
+                       If IsRunning() Then Return
+                       btnStartSrv.Text = sStrings(gStringInt, 26)
+                       lblCntState.Text = sStrings(gStringInt, 17)
+                   End Sub)
         End Try
-
     End Sub
 
+    Private Sub BeginSession()
+        ResetPreviewControls()
+        lastSequence = -1
+        Status(13, 14)
+    End Sub
 
-    Private Sub ProcessStr(ByVal RcvStr As String)
-
-        Dim array() As String
-
-
-        Try
-            '接收手机信号
-            array = RcvStr.Split(",")
-            For Each tmpdata In array
-                If tmpdata.StartsWith("A=") Then              '
-                    Angle = Format(Val(Mid(tmpdata, 3)), "0.00")  '转向 
-                ElseIf tmpdata.StartsWith("T=") Then
-                    Throttle = Val(Mid(tmpdata, 3))               '油门
-                ElseIf tmpdata.StartsWith("B=") Then              '
-                    Brake = Val(Mid(tmpdata, 3))                  '刹车
-                ElseIf tmpdata.StartsWith("C=") Then
-                    Clutch = Val(Mid(tmpdata, 3))                 '离合
-                ElseIf tmpdata.StartsWith("H=") Then              '
-                    HandBrake = Val(Mid(tmpdata, 3))              '手刹
-                ElseIf tmpdata.StartsWith("Gu=") Then             '
-                    sGearUp = Val(Mid(tmpdata, 4))                '升挡
-                ElseIf tmpdata.StartsWith("Gd=") Then             '
-                    sGearDn = Val(Mid(tmpdata, 4))                '降挡
-                    'ElseIf tmpdata.StartsWith("G=") Then              '
-                    '    sGear = Val(Mid(tmpdata, 3))                  '换挡
-                    'ElseIf tmpdata.StartsWith("S=") Then              '
-                    '    sSet = Val(Mid(tmpdata, 3))                   '设置灵敏度
-
-                    'ElseIf tmpdata.StartsWith("SR=") Then             '
-                    '    sSetSR = Val(Mid(tmpdata, 4))                 '设置抖动值
-
-                    'ElseIf tmpdata.StartsWith("C=") Then              '
-                    '    sClearAngle = Val(Mid(tmpdata, 3))            '键鼠:回正方向  vJoy:偏移补偿
-                ElseIf tmpdata.StartsWith("TB=") Then             '
-                    sTBType = Val(Mid(tmpdata, 4))
-                ElseIf tmpdata.StartsWith("TS=") Then             '
-                    sTBSkip = Val(Mid(tmpdata, 4))
-                ElseIf tmpdata.StartsWith("CC=") Then             '
-                    sCheckCode = Val(Mid(tmpdata, 4))
+    Private Sub RunUdp()
+        Dim buffer(4095) As Byte
+        Dim peer As IPEndPoint = Nothing
+        Dim reply As IPEndPoint = Nothing
+        Dim lastValid As Long = Stopwatch.GetTimestamp()
+        mS_Listener.ReceiveTimeout = 100
+        While IsRunning()
+            If peer IsNot Nothing AndAlso AgeMs(lastValid) >= TimeoutMs Then
+                ResetPreviewControls()
+                peer = Nothing
+                reply = Nothing
+                Status(11, 12)
+            End If
+            Dim source As EndPoint = New IPEndPoint(IPAddress.Any, 0)
+            Dim count As Integer
+            Try
+                count = mS_Listener.ReceiveFrom(buffer, source)
+            Catch ex As SocketException When ex.SocketErrorCode = SocketError.TimedOut OrElse ex.SocketErrorCode = SocketError.WouldBlock OrElse ex.SocketErrorCode = SocketError.ConnectionReset
+                Continue While
+            End Try
+            If Not IsRunning() Then Exit While
+            Dim remote As IPEndPoint = DirectCast(source, IPEndPoint)
+            Dim payload As String = Encoding.UTF8.GetString(buffer, 0, count).Trim(ChrW(0))
+            If Not payload.Contains("@") Then
+                Dim fields() As String = payload.Split(":"c)
+                Dim address As IPAddress = Nothing
+                Dim port As Integer
+                If fields.Length = 2 AndAlso IPAddress.TryParse(fields(0), address) AndAlso address.Equals(remote.Address) AndAlso Integer.TryParse(fields(1), port) AndAlso port >= 1 AndAlso port <= 65535 Then
+                    ' Legacy Android advertises a separate receive port. Restrict it to the actual sender IP.
+                    If peer Is Nothing Then
+                        peer = remote
+                        reply = New IPEndPoint(remote.Address, port)
+                        lastValid = Stopwatch.GetTimestamp()
+                        lastSequence = -1
+                        ResetPreviewControls()
+                    End If
+                End If
+                Continue While
+            End If
+            If peer Is Nothing OrElse Not peer.Equals(remote) OrElse Not payload.EndsWith("@", StringComparison.Ordinal) Then Continue While
+            For Each frame As String In payload.Split("@"c)
+                If Not IsRunning() Then Exit While
+                Dim code As Integer
+                If ApplyFrame(frame, True, code) Then
+                    If lastSequence = code AndAlso AgeMs(lastValid) < TimeoutMs Then
+                        lastValid = Stopwatch.GetTimestamp()
+                    End If
+                    Dim ack() As Byte = AckBytes(code)
+                    mS_Listener.SendTo(ack, reply)
+                    StatusConnectedOnce()
                 End If
             Next
-
-
-            '输出控制信号
-
-            '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-            '------------------------------使用vJoy输出控制信号--------------------------
-
-            ''调节转向比
-
-            'If sSet <> 0 AndAlso sSet <> TmpSet Then
-            '    SingleX += sSet * 0.5
-            'End If
-            'TmpSet = sSet
-
-            ''调节抖动值
-
-            'If sSetSR <> 0 AndAlso sSetSR <> TmpSetSR Then
-            '    ShakeRange += sSetSR * 0.01
-            'End If
-            'TmpSetSR = sSetSR
-
-            If Not js_update("UPDATE") Then
-                Err.Raise(6, "vJoy", sStrings(gStringInt, 15))
-            End If
-
-            'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
-
-            'Static ffff As Boolean = False     'AndAlso Not ffff
-            If mFlag_DataChange Then
-                'mT_Shower = New Thread(AddressOf Child_ShowData) '建立新的线程
-                'mT_Shower.Start(1)  '启动线程
-                'ffff = True
-                Child_ShowData(1) '减少CPU占用: while循环线程 30%，  一次性线程 11% ， 现在 3%
-            End If
-
-
-        Catch ex As Exception
-            ShowErr(ex)
-        End Try
-
+        End While
     End Sub
+
+    Private connectedShown As Boolean = False
+    Private Sub StatusConnectedOnce()
+        If Not connectedShown Then
+            connectedShown = True
+            Status(13, 14)
+        End If
+    End Sub
+
+    Private Sub RunStream(ByVal stream As System.IO.Stream)
+        Dim buffer(4095) As Byte
+        Dim pending As New StringBuilder()
+        Dim discard As Boolean = False
+        Dim lastValid As Long = Stopwatch.GetTimestamp()
+        lastSequence = -1
+        ResetPreviewControls()
+        If stream.CanTimeout Then stream.WriteTimeout = 500
+        While IsRunning()
+            Dim read = stream.BeginRead(buffer, 0, buffer.Length, Nothing, Nothing)
+            Using signal As WaitHandle = read.AsyncWaitHandle
+                While Not signal.WaitOne(50)
+                    If Not IsRunning() OrElse AgeMs(lastValid) >= TimeoutMs Then Throw New TimeoutException("Control timeout")
+                End While
+                Dim count As Integer = stream.EndRead(read)
+                If count = 0 Then Exit While
+                For i As Integer = 0 To count - 1
+                    If Not IsRunning() OrElse AgeMs(lastValid) >= TimeoutMs Then Throw New TimeoutException("Control timeout")
+                    Dim c As Char = ChrW(buffer(i))
+                    If c = "@"c Then
+                        Dim code As Integer
+                        If Not discard AndAlso ApplyFrame(pending.ToString(), False, code) Then
+                            lastValid = Stopwatch.GetTimestamp()
+                            Dim ack() As Byte = AckBytes(code)
+                            stream.Write(ack, 0, ack.Length)
+                            StatusConnectedOnce()
+                        End If
+                        pending.Clear()
+                        discard = False
+                    ElseIf c <> ChrW(0) AndAlso Not discard Then
+                        If pending.Length >= MaxFrame Then
+                            pending.Clear()
+                            discard = True
+                        Else
+                            pending.Append(c)
+                        End If
+                    End If
+                Next
+            End Using
+        End While
+    End Sub
+
+    Private Function AckBytes(ByVal code As Integer) As Byte()
+        Dim force As Integer = Interlocked.Exchange(mFFBData, 0)
+        If Not Volatile.Read(mFlag_FFB) Then force = 0
+        Dim data() As Byte = Encoding.UTF8.GetBytes("OK:FF=" & force.ToString(CultureInfo.InvariantCulture) & ",CC=" & code.ToString(CultureInfo.InvariantCulture) & "@")
+        Array.Resize(data, 64)
+        Return data
+    End Function
+
+    Private Function ReadInt(ByVal fields As Dictionary(Of String, String), ByVal key As String, ByVal lo As Integer, ByVal hi As Integer, ByRef value As Integer) As Boolean
+        Dim raw As String = Nothing
+        Return fields.TryGetValue(key, raw) AndAlso Integer.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, value) AndAlso value >= lo AndAlso value <= hi
+    End Function
+
+    Private Function ApplyFrame(ByVal frame As String, ByVal udp As Boolean, ByRef code As Integer) As Boolean
+        If frame.Length = 0 OrElse frame.Length > MaxFrame Then Return False
+        Dim fields As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        For Each item As String In frame.Split(","c)
+            Dim pair() As String = item.Split("="c)
+            If pair.Length <> 2 OrElse fields.ContainsKey(pair(0)) Then Return False
+            fields.Add(pair(0), pair(1))
+        Next
+        Dim rawAngle As String = Nothing
+        Dim a As Double
+        Dim t, b, c, h, up, down, mode, stepSize As Integer
+        If Not fields.TryGetValue("A", rawAngle) OrElse Not Double.TryParse(rawAngle, NumberStyles.Float, CultureInfo.InvariantCulture, a) OrElse Double.IsNaN(a) OrElse Double.IsInfinity(a) OrElse Math.Abs(a) > 100000 Then Return False
+        If Not ReadInt(fields, "T", 0, 100, t) OrElse Not ReadInt(fields, "B", 0, 100, b) OrElse Not ReadInt(fields, "C", 0, 100, c) OrElse Not ReadInt(fields, "H", 0, 100, h) OrElse Not ReadInt(fields, "Gu", 0, 1, up) OrElse Not ReadInt(fields, "Gd", 0, 1, down) OrElse Not ReadInt(fields, "TB", 1, 2, mode) OrElse Not ReadInt(fields, "TS", 0, 32768, stepSize) OrElse Not ReadInt(fields, "CC", 0, Integer.MaxValue, code) Then Return False
+        If udp AndAlso lastSequence >= 0 Then
+            ' Legacy CC wraps at 999999; new Android increments a signed Int.
+            If code <= lastSequence AndAlso Not (lastSequence >= 999900 AndAlso lastSequence <= 999999 AndAlso code < 100) Then Return False
+            If lastSequence < 100 AndAlso code >= 999900 AndAlso code <= 999999 Then Return False
+        End If
+        If Not IsRunning() Then Return False
+        Angle = a
+        Throttle = t
+        Brake = b
+        Clutch = c
+        HandBrake = h
+        sGearUp = up
+        sGearDn = down
+        sTBType = mode
+        sTBSkip = stepSize
+        sCheckCode = code
+        If Not js_update("UPDATE") Then Throw New InvalidOperationException("vJoy update failed")
+        lastSequence = code
+        If Volatile.Read(mFlag_DataChange) AndAlso AgeMs(lastUiTick) >= 50 AndAlso Interlocked.CompareExchange(uiPending, 1, 0) = 0 Then
+            lastUiTick = Stopwatch.GetTimestamp()
+            Dim angleText As String = a.ToString("0.00", CultureInfo.InvariantCulture)
+            Dim forceText As String = Interlocked.CompareExchange(mFFBData, 0, 0).ToString()
+            Dim blockText As String = Interlocked.CompareExchange(feedbackBlock, 0, 0).ToString()
+            PostUi(Sub()
+                       Try
+                           If IsRunning() Then
+                               lblSteering.Text = angleText
+                               lblMG.Text = forceText
+                               lblEBI.Text = blockText
+                           End If
+                       Finally
+                           Interlocked.Exchange(uiPending, 0)
+                       End Try
+                   End Sub)
+        End If
+        Return True
+    End Function
 
     Dim mFlag_DataChange As Boolean = False
 
@@ -705,6 +775,9 @@ Public Class frmSrv
     End Function
 
     Private Sub Main_ShowinListBox(ByVal TmpStr As String, ByRef LBox As ListBox)
+        While LBox.Items.Count >= 500
+            LBox.Items.RemoveAt(0)
+        End While
         LBox.Items.Add(TmpStr)
         LBox.Items.Add("")
         LBox.SelectedIndex = LBox.Items.Count - 1
@@ -714,7 +787,7 @@ Public Class frmSrv
     Private Sub Main_ShowinTextBox(ByVal TmpStr As String, ByRef TBox As Object)
         Try
             TBox.Text = TmpStr
-            Application.DoEvents()
+
         Catch ex As Exception
 
         End Try
@@ -722,84 +795,57 @@ Public Class frmSrv
     End Sub
 
 
-    Private Sub AddWindowsDefender() 'As Integer
-        Dim netFwMgr As INetFwMgr = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwMgr"))
-        Dim app As INetFwAuthorizedApplication = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwAuthorizedApplication"))
 
-        '需要以管理员身份运行
-        Try
-            app.Name = Application.ProductName
-            app.ProcessImageFileName = Application.ExecutablePath
-            app.Enabled = True
-            netFwMgr.LocalPolicy.CurrentProfile.AuthorizedApplications.Add(app)
-
-        Catch ex As Exception
-            ShowErr(ex)
-        End Try
-
-    End Sub
 
     Private Sub btnStartSrv_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnStartSrv.Click
+        If IsRunning() Then
+            StopServer()
+            btnStartSrv.Text = sStrings(gStringInt, 26)
+            lblCntState.Text = sStrings(gStringInt, 17)
+            Return
+        End If
+        If mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive Then Return
+        If Not driverReady Then
+            Main_ShowinListBox(sStrings(gStringInt, 9), ListBox1)
+            Return
+        End If
         Try
-
-            If mConnectMode = 1 AndAlso IPData(1).IP.Length > 15 Then
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 16), ListBox1)
-                Exit Sub
-            End If
-
-
-            If btnStartSrv.Text = sStrings(gStringInt, 26) Then
-                btnStartSrv.Text = sStrings(gStringInt, 32)
-
-                '添加 Windows defender 规则
-                AddWindowsDefender()
-
-                InitSingleX = (vJoyAxisMax / WheelMaxAngle)
-                XTotalMove = 0
-                ShakeRange = 0
-
-                SingleX = InitSingleX
-
-                mT_Listener = New Thread(AddressOf Child_WaitData) '建立新的线程
-                mT_Listener.Start(1)  '启动线程
-
-                lblCntState.Text = sStrings(gStringInt, 11)
-                'If mFlag_TCP Then
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 18), ListBox1)
-                'End If
-
+            InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
+            SingleX = InitSingleX
+            ShakeRange = 0
+            ResetPreviewControls()
+            If mConnectMode = 0 Then
+                mBluetoothListener = New BluetoothListener(BluetoothService.SerialPort)
+                mBluetoothListener.Start()
             Else
-                btnStartSrv.Text = sStrings(gStringInt, 26)
-                lblCntState.Text = sStrings(gStringInt, 17)
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 19), ListBox1)
-
-                mUdpConnected = False
-
-                If mConnectMode = 0 Then
-                    mBluetoothListener.Dispose()
-
-                Else
-                    mS_Listener.Dispose()
-                    mS_Listener.Close()  '关闭Socket
-                End If
-
-                mT_Listener.Abort(1)
-
-
-
-                TryTimes -= 1
-
+                Dim bindIP As IPAddress = Nothing
+                If Not IPAddress.TryParse(IPData(1).IP, bindIP) OrElse bindIP.AddressFamily <> AddressFamily.InterNetwork Then Throw New ArgumentException(sStrings(gStringInt, 16))
+                IPData(1).Port = If(mFlag_TCP, 5050, 5051)
+                mS_Listener = New Socket(AddressFamily.InterNetwork, If(mFlag_TCP, SocketType.Stream, SocketType.Dgram), If(mFlag_TCP, ProtocolType.Tcp, ProtocolType.Udp))
+                mS_Listener.Bind(New IPEndPoint(bindIP, IPData(1).Port))
+                If mFlag_TCP Then mS_Listener.Listen(4)
+                ' Discovery uses the same interface as the control listener.
+                StartPreviewDiscovery(IPData(1).Port, If(mFlag_TCP, "TCP", "UDP"))
             End If
-
+            Volatile.Write(serverRunning, True)
+            btnStartSrv.Text = sStrings(gStringInt, 32)
+            lblCntState.Text = sStrings(gStringInt, 11)
+            mT_Listener = New Thread(AddressOf RunServer)
+            mT_Listener.IsBackground = True
+            mT_Listener.Start()
+            Main_ShowinListBox(sStrings(gStringInt, 18), ListBox1)
         Catch ex As Exception
+            StopServer()
+            btnStartSrv.Text = sStrings(gStringInt, 26)
             ShowErr(ex)
         End Try
-
     End Sub
 
     Private Sub btnDRatio_Click(sender As Object, e As EventArgs) Handles btnDRatio.Click
         Try
-            DRatio = Val(Trim(tboxDRatio.Text))
+            Dim ratio As Double
+            If Not Double.TryParse(tboxDRatio.Text, NumberStyles.Float, CultureInfo.CurrentCulture, ratio) OrElse Double.IsNaN(ratio) OrElse Double.IsInfinity(ratio) OrElse ratio < 0 OrElse ratio > 10 Then Throw New ArgumentException("Ratio must be between 0 and 10")
+            Interlocked.Exchange(DRatio, ratio)
             Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 33) & DRatio, ListBox1)
         Catch ex As Exception
             ShowErr(ex)
@@ -807,6 +853,7 @@ Public Class frmSrv
     End Sub
 
     Private Sub btnNetMode_Click(sender As Object, e As EventArgs) Handles btnNetMode.Click
+        If IsRunning() OrElse (mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive) Then Return
         Try
 
             If mConnectMode <> 1 Then
@@ -828,37 +875,13 @@ Public Class frmSrv
     End Sub
 
     Private Sub Form_FormClosing(ByVal sender As System.Object, ByVal e As System.Windows.Forms.FormClosingEventArgs) Handles MyBase.FormClosing
-        Try
-            If btnStartSrv.Text = sStrings(gStringInt, 32) Then
-                mFlag_Close = True
-
-                If mConnectMode = 0 Then
-                    mBluetoothListener.Dispose()
-
-                Else
-                    mS_Listener.Dispose()
-                    mS_Listener.Close()  '关闭Socket
-                End If
-
-                If Not IsNothing(ss) Then
-                    ss.Disconnect(False)
-                    ss.Dispose()
-                    ss.Close()
-                End If
-
-                mT_Listener.Abort(1)
-                'mT_Shower.Abort(1)
-            End If
-
-        Catch ex As Exception
-            'Dim StackFrame As New StackFrame()
-            'Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
-        Finally
-
-        End Try
+        StopServer()
+        If mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive Then
+            e.Cancel = True
+            Return
+        End If
+        If ReportId > 0 Then vJoy.RelinquishVJD(CUInt(ReportId))
     End Sub
-
 
     'Private Sub btnSetSingleX_Click(ByVal sender As System.Object, ByVal e As System.EventArgs)
     '    SingleX = Val(tboxSetSingleX.Text)
@@ -866,11 +889,17 @@ Public Class frmSrv
     'End Sub
 
     Private Sub btnIP_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnIP.Click
+        If IsRunning() OrElse (mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive) Then Return
+        Dim address As IPAddress = Nothing
+        If Not IPAddress.TryParse(tboxIP.Text.Trim(), address) OrElse address.AddressFamily <> AddressFamily.InterNetwork Then
+            Main_ShowinListBox(sStrings(gStringInt, 16), ListBox1)
+            Return
+        End If
         If mConnectMode <> 1 Then
             mConnectMode = 1
             Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 44), ListBox1)
         End If
-        IPData(1).IP = tboxIP.Text
+        IPData(1).IP = address.ToString()
         Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 20) & IPData(1).IP, ListBox1)
     End Sub
 
@@ -880,7 +909,7 @@ Public Class frmSrv
     'End Sub
 
     Private Sub btnTest_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnTest.Click
-        mFlag_DataChange = Not mFlag_DataChange
+        Volatile.Write(mFlag_DataChange, Not Volatile.Read(mFlag_DataChange))
         'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 21) & IIf(mFlag_DataChange = True, sStrings(gStringInt, 22), sStrings(gStringInt, 23)), ListBox1)
         btnTest.Text = sStrings(gStringInt, 21) & IIf(mFlag_DataChange = True, sStrings(gStringInt, 22), sStrings(gStringInt, 23))
 
@@ -888,69 +917,20 @@ Public Class frmSrv
 
 
     Private Sub FfbFunction1(ByVal data As System.IntPtr, ByVal userData As Object)
-
         Try
-
-
-            Dim tmpstr As String
-
-            'Dim Condition As FFB_EFF_COND
-            'If vJoy.Ffb_h_Eff_Cond(data, Condition) = 0 Then
-
-            '    'If (Condition.isY) Then
-            '    '    tmpstr = "Y Axis"
-            '    'Else
-            '    '    tmpstr = "X Axis"
-            '    tmpstr = CStr(Val(Condition.CenterPointOffset) * 10000 / 127)
-            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblCPO)
-
-            '    tmpstr = CStr(Val(Condition.PosCoeff) * 10000 / 127)
-            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblPC)
-
-            '    tmpstr = CStr(Val(Condition.NegCoeff) * 10000 / 127)
-            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblNC)
-
-            '    tmpstr = CStr(Val(Condition.PosSatur) * 10000 / 255)
-            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblPS)
-
-            '    tmpstr = CStr(Val(Condition.NegSatur) * 10000 / 255)
-            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblNS)
-
-            '    tmpstr = CStr(Val(Condition.DeadBand) * 10000 / 255)
-            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblDB)
-
-            'End If
-
-
-            Dim Constant As FFB_EFF_CONSTANT
-
-
-            If mFlag_FFB Then
-                If vJoy.Ffb_h_Eff_Constant(data, Constant) = 0 Then
-
-                    tmpstr = CStr(Constant.EffectBlockIndex)
-                    mFFBData = Val(Constant.Magnitude)
-                    If mFlag_DataChange Then
-                        Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblEBI)
-                        Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), CStr(mFFBData), lblMG)
-                    End If
-
-                End If
+            Dim effect As FFB_EFF_CONSTANT
+            If IsRunning() AndAlso Volatile.Read(mFlag_FFB) AndAlso vJoy.Ffb_h_Eff_Constant(data, effect) = 0 Then
+                Interlocked.Exchange(mFFBData, CInt(effect.Magnitude))
+                Interlocked.Exchange(feedbackBlock, CInt(effect.EffectBlockIndex))
             End If
-
-
-
         Catch ex As Exception
-            '    Dim StackFrame As New StackFrame()
-            '    Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            '    Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
         End Try
     End Sub
 
-
     Private Sub btn_FFB_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btn_FFB.Click
         Try
-            mFlag_FFB = Not mFlag_FFB
+            Volatile.Write(mFlag_FFB, Not Volatile.Read(mFlag_FFB))
+            If Not mFlag_FFB Then Interlocked.Exchange(mFFBData, 0)
             If mFlag_FFB Then
                 btn_FFB.Text = sStrings(gStringInt, 24)
             Else
@@ -970,6 +950,7 @@ Public Class frmSrv
     'Dim mIsBluetoothConnected As Boolean
 
     Private Sub BluetoothMain(sender As Object, e As EventArgs) Handles btnBluetooth.Click
+        If IsRunning() OrElse (mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive) Then Return
         mConnectMode = 0
         Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 43), ListBox1)
     End Sub
