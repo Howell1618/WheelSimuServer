@@ -22,49 +22,47 @@ Partial Class frmSrv
     'Do not modify it using the code editor.
     <System.Diagnostics.DebuggerStepThrough()> _
     Private Sub InitializeComponent()
+        Dim resources As System.ComponentModel.ComponentResourceManager = New System.ComponentModel.ComponentResourceManager(GetType(frmSrv))
         Me.btnStartSrv = New System.Windows.Forms.Button()
         Me.ListBox1 = New System.Windows.Forms.ListBox()
-        Me.lblSteerData = New System.Windows.Forms.Label()
-        Me.lblMousePosition = New System.Windows.Forms.Label()
-        Me.Label1 = New System.Windows.Forms.Label()
-        Me.Label2 = New System.Windows.Forms.Label()
-        Me.Label3 = New System.Windows.Forms.Label()
-        Me.Label4 = New System.Windows.Forms.Label()
-        Me.lblBrake = New System.Windows.Forms.Label()
-        Me.lblThrottle = New System.Windows.Forms.Label()
-        Me.Label5 = New System.Windows.Forms.Label()
         Me.lblSteering = New System.Windows.Forms.Label()
-        Me.Label6 = New System.Windows.Forms.Label()
-        Me.lblGearDown = New System.Windows.Forms.Label()
-        Me.lblGearUp = New System.Windows.Forms.Label()
-        Me.lblTmpSteer = New System.Windows.Forms.Label()
-        Me.Label7 = New System.Windows.Forms.Label()
-        Me.Label8 = New System.Windows.Forms.Label()
-        Me.lblTMin = New System.Windows.Forms.Label()
-        Me.Label10 = New System.Windows.Forms.Label()
-        Me.lblTMax = New System.Windows.Forms.Label()
         Me.lblVersionNo = New System.Windows.Forms.Label()
-        Me.Label9 = New System.Windows.Forms.Label()
-        Me.lblSteerRatio = New System.Windows.Forms.Label()
-        Me.Label13 = New System.Windows.Forms.Label()
-        Me.btnSetSingleX = New System.Windows.Forms.Button()
-        Me.tboxSetSingleX = New System.Windows.Forms.TextBox()
-        Me.btnOffset = New System.Windows.Forms.Button()
-        Me.Label11 = New System.Windows.Forms.Label()
-        Me.lblOffset = New System.Windows.Forms.Label()
-        Me.tboxOffset = New System.Windows.Forms.TextBox()
         Me.btnIP = New System.Windows.Forms.Button()
         Me.tboxIP = New System.Windows.Forms.TextBox()
-        Me.lblShakeRange = New System.Windows.Forms.Label()
-        Me.tboxSetSR = New System.Windows.Forms.TextBox()
-        Me.btnSetSR = New System.Windows.Forms.Button()
+        Me.lblCntState = New System.Windows.Forms.Label()
+        Me.btnTest = New System.Windows.Forms.Button()
+        Me.btn_FFB = New System.Windows.Forms.Button()
+        Me.lblMG = New System.Windows.Forms.Label()
+        Me.Label16 = New System.Windows.Forms.Label()
+        Me.Label17 = New System.Windows.Forms.Label()
+        Me.lblEBI = New System.Windows.Forms.Label()
+        Me.tboxDRatio = New System.Windows.Forms.TextBox()
+        Me.Label1 = New System.Windows.Forms.Label()
+        Me.Label2 = New System.Windows.Forms.Label()
+        Me.btnDRatio = New System.Windows.Forms.Button()
+        Me.btnNetMode = New System.Windows.Forms.Button()
+        Me.lblNetMode = New System.Windows.Forms.Label()
+        Me.gboxNetwork = New System.Windows.Forms.GroupBox()
+        Me.tacLinkMethod = New System.Windows.Forms.TabControl()
+        Me.TabPage1 = New System.Windows.Forms.TabPage()
+        Me.btnBluetooth = New System.Windows.Forms.Button()
+        Me.TabPage2 = New System.Windows.Forms.TabPage()
+        Me.gboxGame = New System.Windows.Forms.GroupBox()
+        Me.gboxData = New System.Windows.Forms.GroupBox()
+        Me.lblSwitchTestMode = New System.Windows.Forms.Label()
+        Me.gboxNetwork.SuspendLayout()
+        Me.tacLinkMethod.SuspendLayout()
+        Me.TabPage1.SuspendLayout()
+        Me.TabPage2.SuspendLayout()
+        Me.gboxGame.SuspendLayout()
+        Me.gboxData.SuspendLayout()
         Me.SuspendLayout()
         '
         'btnStartSrv
         '
-        Me.btnStartSrv.Location = New System.Drawing.Point(12, 169)
+        Me.btnStartSrv.Location = New System.Drawing.Point(6, 20)
         Me.btnStartSrv.Name = "btnStartSrv"
-        Me.btnStartSrv.Size = New System.Drawing.Size(225, 43)
+        Me.btnStartSrv.Size = New System.Drawing.Size(207, 37)
         Me.btnStartSrv.TabIndex = 1
         Me.btnStartSrv.Text = "START"
         Me.btnStartSrv.UseVisualStyleBackColor = True
@@ -72,425 +70,319 @@ Partial Class frmSrv
         'ListBox1
         '
         Me.ListBox1.FormattingEnabled = True
+        Me.ListBox1.HorizontalScrollbar = True
         Me.ListBox1.ItemHeight = 12
         Me.ListBox1.Location = New System.Drawing.Point(12, 12)
         Me.ListBox1.Name = "ListBox1"
         Me.ListBox1.ScrollAlwaysVisible = True
-        Me.ListBox1.Size = New System.Drawing.Size(240, 148)
+        Me.ListBox1.Size = New System.Drawing.Size(401, 148)
         Me.ListBox1.TabIndex = 8
-        '
-        'lblSteerData
-        '
-        Me.lblSteerData.AutoSize = True
-        Me.lblSteerData.Location = New System.Drawing.Point(439, 12)
-        Me.lblSteerData.Name = "lblSteerData"
-        Me.lblSteerData.Size = New System.Drawing.Size(11, 12)
-        Me.lblSteerData.TabIndex = 13
-        Me.lblSteerData.Text = "0"
-        '
-        'lblMousePosition
-        '
-        Me.lblMousePosition.AutoSize = True
-        Me.lblMousePosition.Enabled = False
-        Me.lblMousePosition.Location = New System.Drawing.Point(613, 12)
-        Me.lblMousePosition.Name = "lblMousePosition"
-        Me.lblMousePosition.Size = New System.Drawing.Size(23, 12)
-        Me.lblMousePosition.TabIndex = 14
-        Me.lblMousePosition.Text = "0:0"
-        Me.lblMousePosition.Visible = False
-        '
-        'Label1
-        '
-        Me.Label1.AutoSize = True
-        Me.Label1.Enabled = False
-        Me.Label1.Location = New System.Drawing.Point(542, 12)
-        Me.Label1.Name = "Label1"
-        Me.Label1.Size = New System.Drawing.Size(65, 12)
-        Me.Label1.TabIndex = 15
-        Me.Label1.Text = "鼠标位置："
-        Me.Label1.Visible = False
-        '
-        'Label2
-        '
-        Me.Label2.AutoSize = True
-        Me.Label2.Location = New System.Drawing.Point(368, 33)
-        Me.Label2.Name = "Label2"
-        Me.Label2.Size = New System.Drawing.Size(65, 12)
-        Me.Label2.TabIndex = 16
-        Me.Label2.Text = "油门踏板："
-        '
-        'Label3
-        '
-        Me.Label3.AutoSize = True
-        Me.Label3.Location = New System.Drawing.Point(258, 33)
-        Me.Label3.Name = "Label3"
-        Me.Label3.Size = New System.Drawing.Size(65, 12)
-        Me.Label3.TabIndex = 17
-        Me.Label3.Text = "刹车踏板："
-        '
-        'Label4
-        '
-        Me.Label4.AutoSize = True
-        Me.Label4.Location = New System.Drawing.Point(258, 54)
-        Me.Label4.Name = "Label4"
-        Me.Label4.Size = New System.Drawing.Size(65, 12)
-        Me.Label4.TabIndex = 18
-        Me.Label4.Text = "降档拨片："
-        '
-        'lblBrake
-        '
-        Me.lblBrake.AutoSize = True
-        Me.lblBrake.Location = New System.Drawing.Point(329, 33)
-        Me.lblBrake.Name = "lblBrake"
-        Me.lblBrake.Size = New System.Drawing.Size(11, 12)
-        Me.lblBrake.TabIndex = 19
-        Me.lblBrake.Text = "0"
-        '
-        'lblThrottle
-        '
-        Me.lblThrottle.AutoSize = True
-        Me.lblThrottle.Location = New System.Drawing.Point(439, 33)
-        Me.lblThrottle.Name = "lblThrottle"
-        Me.lblThrottle.Size = New System.Drawing.Size(11, 12)
-        Me.lblThrottle.TabIndex = 20
-        Me.lblThrottle.Text = "0"
-        '
-        'Label5
-        '
-        Me.Label5.AutoSize = True
-        Me.Label5.Location = New System.Drawing.Point(258, 12)
-        Me.Label5.Name = "Label5"
-        Me.Label5.Size = New System.Drawing.Size(65, 12)
-        Me.Label5.TabIndex = 21
-        Me.Label5.Text = "转 向 角："
         '
         'lblSteering
         '
         Me.lblSteering.AutoSize = True
-        Me.lblSteering.Location = New System.Drawing.Point(329, 12)
+        Me.lblSteering.Location = New System.Drawing.Point(111, 25)
         Me.lblSteering.Name = "lblSteering"
         Me.lblSteering.Size = New System.Drawing.Size(11, 12)
         Me.lblSteering.TabIndex = 22
         Me.lblSteering.Text = "0"
         '
-        'Label6
-        '
-        Me.Label6.AutoSize = True
-        Me.Label6.Location = New System.Drawing.Point(368, 54)
-        Me.Label6.Name = "Label6"
-        Me.Label6.Size = New System.Drawing.Size(65, 12)
-        Me.Label6.TabIndex = 23
-        Me.Label6.Text = "升档拨片："
-        '
-        'lblGearDown
-        '
-        Me.lblGearDown.AutoSize = True
-        Me.lblGearDown.Location = New System.Drawing.Point(329, 54)
-        Me.lblGearDown.Name = "lblGearDown"
-        Me.lblGearDown.Size = New System.Drawing.Size(11, 12)
-        Me.lblGearDown.TabIndex = 24
-        Me.lblGearDown.Text = "0"
-        '
-        'lblGearUp
-        '
-        Me.lblGearUp.AutoSize = True
-        Me.lblGearUp.Location = New System.Drawing.Point(439, 54)
-        Me.lblGearUp.Name = "lblGearUp"
-        Me.lblGearUp.Size = New System.Drawing.Size(11, 12)
-        Me.lblGearUp.TabIndex = 25
-        Me.lblGearUp.Text = "0"
-        '
-        'lblTmpSteer
-        '
-        Me.lblTmpSteer.AutoSize = True
-        Me.lblTmpSteer.Enabled = False
-        Me.lblTmpSteer.Location = New System.Drawing.Point(613, 99)
-        Me.lblTmpSteer.Name = "lblTmpSteer"
-        Me.lblTmpSteer.Size = New System.Drawing.Size(11, 12)
-        Me.lblTmpSteer.TabIndex = 26
-        Me.lblTmpSteer.Text = "0"
-        '
-        'Label7
-        '
-        Me.Label7.AutoSize = True
-        Me.Label7.Location = New System.Drawing.Point(368, 12)
-        Me.Label7.Name = "Label7"
-        Me.Label7.Size = New System.Drawing.Size(65, 12)
-        Me.Label7.TabIndex = 27
-        Me.Label7.Text = "稳定转角："
-        '
-        'Label8
-        '
-        Me.Label8.AutoSize = True
-        Me.Label8.Enabled = False
-        Me.Label8.Location = New System.Drawing.Point(542, 33)
-        Me.Label8.Name = "Label8"
-        Me.Label8.Size = New System.Drawing.Size(65, 12)
-        Me.Label8.TabIndex = 28
-        Me.Label8.Text = "最大转角："
-        Me.Label8.Visible = False
-        '
-        'lblTMin
-        '
-        Me.lblTMin.AutoSize = True
-        Me.lblTMin.Enabled = False
-        Me.lblTMin.Location = New System.Drawing.Point(613, 54)
-        Me.lblTMin.Name = "lblTMin"
-        Me.lblTMin.Size = New System.Drawing.Size(11, 12)
-        Me.lblTMin.TabIndex = 29
-        Me.lblTMin.Text = "0"
-        Me.lblTMin.Visible = False
-        '
-        'Label10
-        '
-        Me.Label10.AutoSize = True
-        Me.Label10.Enabled = False
-        Me.Label10.Location = New System.Drawing.Point(542, 54)
-        Me.Label10.Name = "Label10"
-        Me.Label10.Size = New System.Drawing.Size(65, 12)
-        Me.Label10.TabIndex = 30
-        Me.Label10.Text = "最小转角："
-        Me.Label10.Visible = False
-        '
-        'lblTMax
-        '
-        Me.lblTMax.AutoSize = True
-        Me.lblTMax.Enabled = False
-        Me.lblTMax.Location = New System.Drawing.Point(613, 33)
-        Me.lblTMax.Name = "lblTMax"
-        Me.lblTMax.Size = New System.Drawing.Size(11, 12)
-        Me.lblTMax.TabIndex = 31
-        Me.lblTMax.Text = "0"
-        Me.lblTMax.Visible = False
-        '
         'lblVersionNo
         '
         Me.lblVersionNo.AutoSize = True
-        Me.lblVersionNo.Location = New System.Drawing.Point(391, 210)
+        Me.lblVersionNo.Location = New System.Drawing.Point(309, 398)
         Me.lblVersionNo.Name = "lblVersionNo"
         Me.lblVersionNo.Size = New System.Drawing.Size(59, 12)
         Me.lblVersionNo.TabIndex = 32
         Me.lblVersionNo.Text = "VersionNo"
         '
-        'Label9
-        '
-        Me.Label9.AutoSize = True
-        Me.Label9.Location = New System.Drawing.Point(368, 75)
-        Me.Label9.Name = "Label9"
-        Me.Label9.Size = New System.Drawing.Size(65, 12)
-        Me.Label9.TabIndex = 33
-        Me.Label9.Text = "转 向 比："
-        '
-        'lblSteerRatio
-        '
-        Me.lblSteerRatio.AutoSize = True
-        Me.lblSteerRatio.Location = New System.Drawing.Point(439, 75)
-        Me.lblSteerRatio.Name = "lblSteerRatio"
-        Me.lblSteerRatio.Size = New System.Drawing.Size(11, 12)
-        Me.lblSteerRatio.TabIndex = 35
-        Me.lblSteerRatio.Text = "0"
-        '
-        'Label13
-        '
-        Me.Label13.AutoSize = True
-        Me.Label13.Location = New System.Drawing.Point(258, 75)
-        Me.Label13.Name = "Label13"
-        Me.Label13.Size = New System.Drawing.Size(65, 12)
-        Me.Label13.TabIndex = 36
-        Me.Label13.Text = "防抖参数："
-        '
-        'btnSetSingleX
-        '
-        Me.btnSetSingleX.Location = New System.Drawing.Point(370, 126)
-        Me.btnSetSingleX.Name = "btnSetSingleX"
-        Me.btnSetSingleX.Size = New System.Drawing.Size(80, 33)
-        Me.btnSetSingleX.TabIndex = 37
-        Me.btnSetSingleX.Text = "设定转向比"
-        Me.btnSetSingleX.UseVisualStyleBackColor = True
-        '
-        'tboxSetSingleX
-        '
-        Me.tboxSetSingleX.Location = New System.Drawing.Point(370, 99)
-        Me.tboxSetSingleX.Name = "tboxSetSingleX"
-        Me.tboxSetSingleX.Size = New System.Drawing.Size(80, 21)
-        Me.tboxSetSingleX.TabIndex = 38
-        Me.tboxSetSingleX.Text = "15"
-        Me.tboxSetSingleX.TextAlign = System.Windows.Forms.HorizontalAlignment.Center
-        '
-        'btnOffset
-        '
-        Me.btnOffset.Enabled = False
-        Me.btnOffset.Location = New System.Drawing.Point(643, 44)
-        Me.btnOffset.Name = "btnOffset"
-        Me.btnOffset.Size = New System.Drawing.Size(80, 33)
-        Me.btnOffset.TabIndex = 39
-        Me.btnOffset.Text = "偏移补偿"
-        Me.btnOffset.UseVisualStyleBackColor = True
-        Me.btnOffset.Visible = False
-        '
-        'Label11
-        '
-        Me.Label11.AutoSize = True
-        Me.Label11.Enabled = False
-        Me.Label11.Location = New System.Drawing.Point(542, 75)
-        Me.Label11.Name = "Label11"
-        Me.Label11.Size = New System.Drawing.Size(65, 12)
-        Me.Label11.TabIndex = 40
-        Me.Label11.Text = "偏移补偿："
-        Me.Label11.Visible = False
-        '
-        'lblOffset
-        '
-        Me.lblOffset.AutoSize = True
-        Me.lblOffset.Enabled = False
-        Me.lblOffset.Location = New System.Drawing.Point(613, 75)
-        Me.lblOffset.Name = "lblOffset"
-        Me.lblOffset.Size = New System.Drawing.Size(11, 12)
-        Me.lblOffset.TabIndex = 41
-        Me.lblOffset.Text = "0"
-        Me.lblOffset.Visible = False
-        '
-        'tboxOffset
-        '
-        Me.tboxOffset.Enabled = False
-        Me.tboxOffset.Location = New System.Drawing.Point(643, 17)
-        Me.tboxOffset.Name = "tboxOffset"
-        Me.tboxOffset.Size = New System.Drawing.Size(80, 21)
-        Me.tboxOffset.TabIndex = 42
-        Me.tboxOffset.Text = "0"
-        Me.tboxOffset.TextAlign = System.Windows.Forms.HorizontalAlignment.Center
-        Me.tboxOffset.Visible = False
-        '
         'btnIP
         '
-        Me.btnIP.Location = New System.Drawing.Point(370, 169)
+        Me.btnIP.Location = New System.Drawing.Point(113, 36)
         Me.btnIP.Name = "btnIP"
-        Me.btnIP.Size = New System.Drawing.Size(80, 33)
+        Me.btnIP.Size = New System.Drawing.Size(94, 21)
         Me.btnIP.TabIndex = 43
-        Me.btnIP.Text = "更改IP地址"
+        Me.btnIP.Text = "SET Server IP"
         Me.btnIP.UseVisualStyleBackColor = True
         '
         'tboxIP
         '
-        Me.tboxIP.Location = New System.Drawing.Point(260, 176)
+        Me.tboxIP.Location = New System.Drawing.Point(8, 36)
         Me.tboxIP.Name = "tboxIP"
-        Me.tboxIP.Size = New System.Drawing.Size(104, 21)
+        Me.tboxIP.Size = New System.Drawing.Size(99, 21)
         Me.tboxIP.TabIndex = 44
-        Me.tboxIP.Text = "192.168.1.111"
+        Me.tboxIP.Text = "192.168.101.101"
         Me.tboxIP.TextAlign = System.Windows.Forms.HorizontalAlignment.Center
         '
-        'lblShakeRange
+        'lblCntState
         '
-        Me.lblShakeRange.AutoSize = True
-        Me.lblShakeRange.Location = New System.Drawing.Point(329, 75)
-        Me.lblShakeRange.Name = "lblShakeRange"
-        Me.lblShakeRange.Size = New System.Drawing.Size(11, 12)
-        Me.lblShakeRange.TabIndex = 45
-        Me.lblShakeRange.Text = "0"
+        Me.lblCntState.AutoSize = True
+        Me.lblCntState.Location = New System.Drawing.Point(152, 0)
+        Me.lblCntState.Name = "lblCntState"
+        Me.lblCntState.Size = New System.Drawing.Size(65, 12)
+        Me.lblCntState.TabIndex = 48
+        Me.lblCntState.Text = "Disconnect"
         '
-        'tboxSetSR
+        'btnTest
         '
-        Me.tboxSetSR.Location = New System.Drawing.Point(260, 99)
-        Me.tboxSetSR.Name = "tboxSetSR"
-        Me.tboxSetSR.Size = New System.Drawing.Size(80, 21)
-        Me.tboxSetSR.TabIndex = 47
-        Me.tboxSetSR.Text = "0.5"
-        Me.tboxSetSR.TextAlign = System.Windows.Forms.HorizontalAlignment.Center
+        Me.btnTest.Location = New System.Drawing.Point(11, 155)
+        Me.btnTest.Name = "btnTest"
+        Me.btnTest.Size = New System.Drawing.Size(116, 33)
+        Me.btnTest.TabIndex = 49
+        Me.btnTest.Text = "SWITCH TEST MODE"
+        Me.btnTest.UseVisualStyleBackColor = True
         '
-        'btnSetSR
+        'btn_FFB
         '
-        Me.btnSetSR.Location = New System.Drawing.Point(260, 126)
-        Me.btnSetSR.Name = "btnSetSR"
-        Me.btnSetSR.Size = New System.Drawing.Size(80, 33)
-        Me.btnSetSR.TabIndex = 46
-        Me.btnSetSR.Text = "设定防抖值"
-        Me.btnSetSR.UseVisualStyleBackColor = True
+        Me.btn_FFB.Location = New System.Drawing.Point(6, 43)
+        Me.btn_FFB.Name = "btn_FFB"
+        Me.btn_FFB.Size = New System.Drawing.Size(207, 23)
+        Me.btn_FFB.TabIndex = 51
+        Me.btn_FFB.Text = "Close FFB"
+        Me.btn_FFB.UseVisualStyleBackColor = True
+        '
+        'lblMG
+        '
+        Me.lblMG.AutoSize = True
+        Me.lblMG.Location = New System.Drawing.Point(111, 67)
+        Me.lblMG.Name = "lblMG"
+        Me.lblMG.Size = New System.Drawing.Size(11, 12)
+        Me.lblMG.TabIndex = 66
+        Me.lblMG.Text = "0"
+        '
+        'Label16
+        '
+        Me.Label16.AutoSize = True
+        Me.Label16.Location = New System.Drawing.Point(9, 67)
+        Me.Label16.Name = "Label16"
+        Me.Label16.Size = New System.Drawing.Size(65, 12)
+        Me.Label16.TabIndex = 65
+        Me.Label16.Text = "Magnitude:"
+        '
+        'Label17
+        '
+        Me.Label17.AutoSize = True
+        Me.Label17.Location = New System.Drawing.Point(9, 46)
+        Me.Label17.Name = "Label17"
+        Me.Label17.Size = New System.Drawing.Size(77, 12)
+        Me.Label17.TabIndex = 64
+        Me.Label17.Text = "EffectBlock:"
+        '
+        'lblEBI
+        '
+        Me.lblEBI.AutoSize = True
+        Me.lblEBI.Location = New System.Drawing.Point(111, 46)
+        Me.lblEBI.Name = "lblEBI"
+        Me.lblEBI.Size = New System.Drawing.Size(11, 12)
+        Me.lblEBI.TabIndex = 63
+        Me.lblEBI.Text = "0"
+        '
+        'tboxDRatio
+        '
+        Me.tboxDRatio.Location = New System.Drawing.Point(63, 16)
+        Me.tboxDRatio.Name = "tboxDRatio"
+        Me.tboxDRatio.Size = New System.Drawing.Size(44, 21)
+        Me.tboxDRatio.TabIndex = 67
+        Me.tboxDRatio.Text = "1.0"
+        Me.tboxDRatio.TextAlign = System.Windows.Forms.HorizontalAlignment.Center
+        '
+        'Label1
+        '
+        Me.Label1.AutoSize = True
+        Me.Label1.Location = New System.Drawing.Point(9, 25)
+        Me.Label1.Name = "Label1"
+        Me.Label1.Size = New System.Drawing.Size(65, 12)
+        Me.Label1.TabIndex = 68
+        Me.Label1.Text = "Direction:"
+        '
+        'Label2
+        '
+        Me.Label2.AutoSize = True
+        Me.Label2.Location = New System.Drawing.Point(6, 20)
+        Me.Label2.Name = "Label2"
+        Me.Label2.Size = New System.Drawing.Size(53, 12)
+        Me.Label2.TabIndex = 69
+        Me.Label2.Text = "D Ratio:"
+        '
+        'btnDRatio
+        '
+        Me.btnDRatio.Font = New System.Drawing.Font("SimSun", 9.0!, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, CType(134, Byte))
+        Me.btnDRatio.Location = New System.Drawing.Point(113, 16)
+        Me.btnDRatio.Name = "btnDRatio"
+        Me.btnDRatio.Size = New System.Drawing.Size(100, 21)
+        Me.btnDRatio.TabIndex = 70
+        Me.btnDRatio.Text = "SET"
+        Me.btnDRatio.UseVisualStyleBackColor = True
+        '
+        'btnNetMode
+        '
+        Me.btnNetMode.Location = New System.Drawing.Point(113, 1)
+        Me.btnNetMode.Name = "btnNetMode"
+        Me.btnNetMode.Size = New System.Drawing.Size(94, 28)
+        Me.btnNetMode.TabIndex = 71
+        Me.btnNetMode.Text = "UDP"
+        Me.btnNetMode.UseVisualStyleBackColor = True
+        '
+        'lblNetMode
+        '
+        Me.lblNetMode.AutoSize = True
+        Me.lblNetMode.Location = New System.Drawing.Point(6, 5)
+        Me.lblNetMode.Name = "lblNetMode"
+        Me.lblNetMode.Size = New System.Drawing.Size(101, 24)
+        Me.lblNetMode.TabIndex = 72
+        Me.lblNetMode.Text = "Net Mode:" & Global.Microsoft.VisualBasic.ChrW(13) & Global.Microsoft.VisualBasic.ChrW(10) & "(WeChat use UDP)"
+        Me.lblNetMode.TextAlign = System.Drawing.ContentAlignment.TopCenter
+        '
+        'gboxNetwork
+        '
+        Me.gboxNetwork.Controls.Add(Me.tacLinkMethod)
+        Me.gboxNetwork.Controls.Add(Me.btnStartSrv)
+        Me.gboxNetwork.Controls.Add(Me.lblCntState)
+        Me.gboxNetwork.Location = New System.Drawing.Point(12, 172)
+        Me.gboxNetwork.Name = "gboxNetwork"
+        Me.gboxNetwork.Size = New System.Drawing.Size(229, 157)
+        Me.gboxNetwork.TabIndex = 73
+        Me.gboxNetwork.TabStop = False
+        Me.gboxNetwork.Text = "Network Setting"
+        '
+        'tacLinkMethod
+        '
+        Me.tacLinkMethod.Controls.Add(Me.TabPage1)
+        Me.tacLinkMethod.Controls.Add(Me.TabPage2)
+        Me.tacLinkMethod.Location = New System.Drawing.Point(2, 63)
+        Me.tacLinkMethod.Name = "tacLinkMethod"
+        Me.tacLinkMethod.SelectedIndex = 0
+        Me.tacLinkMethod.Size = New System.Drawing.Size(221, 86)
+        Me.tacLinkMethod.TabIndex = 77
+        '
+        'TabPage1
+        '
+        Me.TabPage1.Controls.Add(Me.btnBluetooth)
+        Me.TabPage1.Location = New System.Drawing.Point(4, 22)
+        Me.TabPage1.Name = "TabPage1"
+        Me.TabPage1.Padding = New System.Windows.Forms.Padding(3)
+        Me.TabPage1.Size = New System.Drawing.Size(213, 60)
+        Me.TabPage1.TabIndex = 0
+        Me.TabPage1.Text = "Bluetooth"
+        Me.TabPage1.UseVisualStyleBackColor = True
+        '
+        'btnBluetooth
+        '
+        Me.btnBluetooth.Location = New System.Drawing.Point(6, 6)
+        Me.btnBluetooth.Name = "btnBluetooth"
+        Me.btnBluetooth.Size = New System.Drawing.Size(78, 23)
+        Me.btnBluetooth.TabIndex = 76
+        Me.btnBluetooth.Text = "Bluetooth"
+        Me.btnBluetooth.UseVisualStyleBackColor = True
+        '
+        'TabPage2
+        '
+        Me.TabPage2.Controls.Add(Me.btnNetMode)
+        Me.TabPage2.Controls.Add(Me.lblNetMode)
+        Me.TabPage2.Controls.Add(Me.tboxIP)
+        Me.TabPage2.Controls.Add(Me.btnIP)
+        Me.TabPage2.Location = New System.Drawing.Point(4, 22)
+        Me.TabPage2.Name = "TabPage2"
+        Me.TabPage2.Padding = New System.Windows.Forms.Padding(3)
+        Me.TabPage2.Size = New System.Drawing.Size(213, 60)
+        Me.TabPage2.TabIndex = 1
+        Me.TabPage2.Text = "WIFI"
+        Me.TabPage2.UseVisualStyleBackColor = True
+        '
+        'gboxGame
+        '
+        Me.gboxGame.Controls.Add(Me.btn_FFB)
+        Me.gboxGame.Controls.Add(Me.btnDRatio)
+        Me.gboxGame.Controls.Add(Me.tboxDRatio)
+        Me.gboxGame.Controls.Add(Me.Label2)
+        Me.gboxGame.Location = New System.Drawing.Point(12, 335)
+        Me.gboxGame.Name = "gboxGame"
+        Me.gboxGame.Size = New System.Drawing.Size(229, 75)
+        Me.gboxGame.TabIndex = 74
+        Me.gboxGame.TabStop = False
+        Me.gboxGame.Text = "Game Setting"
+        '
+        'gboxData
+        '
+        Me.gboxData.Controls.Add(Me.lblSwitchTestMode)
+        Me.gboxData.Controls.Add(Me.Label16)
+        Me.gboxData.Controls.Add(Me.lblSteering)
+        Me.gboxData.Controls.Add(Me.lblEBI)
+        Me.gboxData.Controls.Add(Me.btnTest)
+        Me.gboxData.Controls.Add(Me.Label1)
+        Me.gboxData.Controls.Add(Me.Label17)
+        Me.gboxData.Controls.Add(Me.lblMG)
+        Me.gboxData.Location = New System.Drawing.Point(247, 172)
+        Me.gboxData.Name = "gboxData"
+        Me.gboxData.Size = New System.Drawing.Size(166, 214)
+        Me.gboxData.TabIndex = 75
+        Me.gboxData.TabStop = False
+        Me.gboxData.Text = "Data"
+        '
+        'lblSwitchTestMode
+        '
+        Me.lblSwitchTestMode.AutoSize = True
+        Me.lblSwitchTestMode.Location = New System.Drawing.Point(9, 113)
+        Me.lblSwitchTestMode.Name = "lblSwitchTestMode"
+        Me.lblSwitchTestMode.Size = New System.Drawing.Size(149, 36)
+        Me.lblSwitchTestMode.TabIndex = 69
+        Me.lblSwitchTestMode.Text = "Turn on Test Mode to " & Global.Microsoft.VisualBasic.ChrW(13) & Global.Microsoft.VisualBasic.ChrW(10) & "show data or turn of it " & Global.Microsoft.VisualBasic.ChrW(13) & Global.Microsoft.VisualBasic.ChrW(10) & "to get more performance:"
         '
         'frmSrv
         '
         Me.AutoScaleDimensions = New System.Drawing.SizeF(6.0!, 12.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
-        Me.ClientSize = New System.Drawing.Size(474, 224)
-        Me.Controls.Add(Me.tboxSetSR)
-        Me.Controls.Add(Me.btnSetSR)
-        Me.Controls.Add(Me.lblShakeRange)
-        Me.Controls.Add(Me.tboxIP)
-        Me.Controls.Add(Me.btnIP)
-        Me.Controls.Add(Me.tboxOffset)
-        Me.Controls.Add(Me.lblOffset)
-        Me.Controls.Add(Me.Label11)
-        Me.Controls.Add(Me.btnOffset)
-        Me.Controls.Add(Me.tboxSetSingleX)
-        Me.Controls.Add(Me.btnSetSingleX)
-        Me.Controls.Add(Me.Label13)
-        Me.Controls.Add(Me.lblSteerRatio)
-        Me.Controls.Add(Me.Label9)
+        Me.ClientSize = New System.Drawing.Size(424, 411)
+        Me.Controls.Add(Me.gboxData)
+        Me.Controls.Add(Me.gboxGame)
+        Me.Controls.Add(Me.gboxNetwork)
         Me.Controls.Add(Me.lblVersionNo)
-        Me.Controls.Add(Me.lblTMax)
-        Me.Controls.Add(Me.Label10)
-        Me.Controls.Add(Me.lblTMin)
-        Me.Controls.Add(Me.Label8)
-        Me.Controls.Add(Me.Label7)
-        Me.Controls.Add(Me.lblTmpSteer)
-        Me.Controls.Add(Me.lblGearUp)
-        Me.Controls.Add(Me.lblGearDown)
-        Me.Controls.Add(Me.Label6)
-        Me.Controls.Add(Me.lblSteering)
-        Me.Controls.Add(Me.Label5)
-        Me.Controls.Add(Me.lblThrottle)
-        Me.Controls.Add(Me.lblBrake)
-        Me.Controls.Add(Me.Label4)
-        Me.Controls.Add(Me.Label3)
-        Me.Controls.Add(Me.Label2)
-        Me.Controls.Add(Me.Label1)
-        Me.Controls.Add(Me.lblMousePosition)
-        Me.Controls.Add(Me.lblSteerData)
         Me.Controls.Add(Me.ListBox1)
-        Me.Controls.Add(Me.btnStartSrv)
         Me.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle
+        Me.Icon = CType(resources.GetObject("$this.Icon"), System.Drawing.Icon)
         Me.MaximizeBox = False
         Me.Name = "frmSrv"
-        Me.Text = "WheelSimuServer"
+        Me.Text = "WheelSimu Server"
         Me.TopMost = True
+        Me.gboxNetwork.ResumeLayout(False)
+        Me.gboxNetwork.PerformLayout()
+        Me.tacLinkMethod.ResumeLayout(False)
+        Me.TabPage1.ResumeLayout(False)
+        Me.TabPage2.ResumeLayout(False)
+        Me.TabPage2.PerformLayout()
+        Me.gboxGame.ResumeLayout(False)
+        Me.gboxGame.PerformLayout()
+        Me.gboxData.ResumeLayout(False)
+        Me.gboxData.PerformLayout()
         Me.ResumeLayout(False)
         Me.PerformLayout()
 
     End Sub
     Friend WithEvents btnStartSrv As System.Windows.Forms.Button
     Friend WithEvents ListBox1 As System.Windows.Forms.ListBox
-    Friend WithEvents lblSteerData As System.Windows.Forms.Label
-    Friend WithEvents lblMousePosition As System.Windows.Forms.Label
-    Friend WithEvents Label1 As System.Windows.Forms.Label
-    Friend WithEvents Label2 As System.Windows.Forms.Label
-    Friend WithEvents Label3 As System.Windows.Forms.Label
-    Friend WithEvents Label4 As System.Windows.Forms.Label
-    Friend WithEvents lblBrake As System.Windows.Forms.Label
-    Friend WithEvents lblThrottle As System.Windows.Forms.Label
-    Friend WithEvents Label5 As System.Windows.Forms.Label
     Friend WithEvents lblSteering As System.Windows.Forms.Label
-    Friend WithEvents Label6 As System.Windows.Forms.Label
-    Friend WithEvents lblGearDown As System.Windows.Forms.Label
-    Friend WithEvents lblGearUp As System.Windows.Forms.Label
-    Friend WithEvents lblTmpSteer As System.Windows.Forms.Label
-    Friend WithEvents Label7 As System.Windows.Forms.Label
-    Friend WithEvents Label8 As System.Windows.Forms.Label
-    Friend WithEvents lblTMin As System.Windows.Forms.Label
-    Friend WithEvents Label10 As System.Windows.Forms.Label
-    Friend WithEvents lblTMax As System.Windows.Forms.Label
     Friend WithEvents lblVersionNo As System.Windows.Forms.Label
-    Friend WithEvents Label9 As System.Windows.Forms.Label
-    Friend WithEvents lblSteerRatio As System.Windows.Forms.Label
-    Friend WithEvents Label13 As System.Windows.Forms.Label
-    Friend WithEvents btnSetSingleX As System.Windows.Forms.Button
-    Friend WithEvents tboxSetSingleX As System.Windows.Forms.TextBox
-    Friend WithEvents btnOffset As System.Windows.Forms.Button
-    Friend WithEvents Label11 As System.Windows.Forms.Label
-    Friend WithEvents lblOffset As System.Windows.Forms.Label
-    Friend WithEvents tboxOffset As System.Windows.Forms.TextBox
     Friend WithEvents btnIP As System.Windows.Forms.Button
     Friend WithEvents tboxIP As System.Windows.Forms.TextBox
-    Friend WithEvents lblShakeRange As System.Windows.Forms.Label
-    Friend WithEvents tboxSetSR As System.Windows.Forms.TextBox
-    Friend WithEvents btnSetSR As System.Windows.Forms.Button
-
+    Friend WithEvents lblCntState As System.Windows.Forms.Label
+    Friend WithEvents btnTest As System.Windows.Forms.Button
+    Friend WithEvents btn_FFB As System.Windows.Forms.Button
+    Friend WithEvents lblMG As System.Windows.Forms.Label
+    Friend WithEvents Label16 As System.Windows.Forms.Label
+    Friend WithEvents Label17 As System.Windows.Forms.Label
+    Friend WithEvents lblEBI As System.Windows.Forms.Label
+    Friend WithEvents tboxDRatio As TextBox
+    Friend WithEvents Label1 As Label
+    Friend WithEvents Label2 As Label
+    Friend WithEvents btnDRatio As Button
+    Friend WithEvents btnNetMode As Button
+    Friend WithEvents lblNetMode As Label
+    Friend WithEvents gboxNetwork As GroupBox
+    Friend WithEvents gboxGame As GroupBox
+    Friend WithEvents gboxData As GroupBox
+    Friend WithEvents lblSwitchTestMode As Label
+    Friend WithEvents btnBluetooth As Button
+    Friend WithEvents tacLinkMethod As TabControl
+    Friend WithEvents TabPage1 As TabPage
+    Friend WithEvents TabPage2 As TabPage
 End Class

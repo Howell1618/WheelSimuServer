@@ -13,14 +13,14 @@ Imports System.Runtime.InteropServices
 <Assembly: AssemblyTitle("WheelSimuServer")> 
 <Assembly: AssemblyDescription("Wheel Simulation Server")> 
 <Assembly: AssemblyCompany("Howell")> 
-<Assembly: AssemblyProduct("WheelSimuServer")> 
-<Assembly: AssemblyCopyright("Copyright © Microsoft 2020")> 
+<Assembly: AssemblyProduct("WheelSimuServer")>
+<Assembly: AssemblyCopyright("Copyright © Microsoft 2022")>
 <Assembly: AssemblyTrademark("")> 
 
 <Assembly: ComVisible(False)> 
 
 'The following GUID is for the ID of the typelib if this project is exposed to COM
-<Assembly: Guid("f5a8877c-f926-4a0e-ad01-ca6690d3f693")> 
+<Assembly: Guid("f5a8877c-f926-4a0e-ad01-ca6690d3f693")>
 
 ' Version information for an assembly consists of the following four values:
 '
@@ -33,9 +33,10 @@ Imports System.Runtime.InteropServices
 ' by using the '*' as shown below:
 ' <Assembly: AssemblyVersion("1.0.*")> 
 
-'年份.周数.大版本数.小版本数
-<Assembly: AssemblyVersion("20.11.01.01")> 
+'(A)大版本.(B)小版本（同版本内手机/PC端互通）.(C)手机/PC端大版本.(D)手机/PC端小版本
+'手机/PC端 相对应版本 AB相同 ， CD可能不同
+<Assembly: AssemblyVersion("6.4.1.2")>
 '总共发布的版本号
-<Assembly: AssemblyFileVersion("1.0.0.9")> 
+<Assembly: AssemblyFileVersion("1.0.2.1")>
 
 <Assembly: NeutralResourcesLanguageAttribute("zh")> 

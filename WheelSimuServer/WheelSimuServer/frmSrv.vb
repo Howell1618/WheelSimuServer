@@ -4,35 +4,37 @@ Imports System.Net
 Imports System.Net.Sockets
 Imports System.Text
 Imports vJoyInterfaceWrap.vJoy
-
+Imports NetFwTypeLib
+Imports InTheHand.Net.Bluetooth
+Imports InTheHand.Net.Sockets
 
 Public Class frmSrv
 
-    Declare Sub mouse_event Lib "user32" (ByVal dwFlags As Integer, ByVal dx As Integer, ByVal dy As Integer, ByVal cButtons As Integer, ByVal dwExtraInfo As Integer)
-
-    <DllImport("user32.dll", EntryPoint:="keybd_event")>
-    Public Shared Sub keybd_event(ByVal bVk As Byte, ByVal bScan As Byte, ByVal dwFlags As UInteger, ByVal dwExtraInfo As UInteger)
-    End Sub
-
-    Public Const MOUSEEVENTF_LEFTDOWN = &H2 '模拟鼠标左键按下
-    Public Const MOUSEEVENTF_LEFTUP = &H4 '模拟鼠标左键释放
-    Public Const MOUSEEVENTF_MIDDLEDOWN = &H20 '模拟鼠标中间键按下
-    Public Const MOUSEEVENTF_MIDDLEUP = &H40 '模拟鼠标中间键释放
-    Public Const MOUSEEVENTF_RIGHTDOWN = &H8 '模拟鼠标右键按下
-    Public Const MOUSEEVENTF_RIGHTUP = &H10 '模拟鼠标右键释放
-    Public Const MOUSEEVENTF_MOVE = &H1 '模拟鼠标指针移动
-
-    Public Const KEYEVENTF_KEYUP = &H2 'Key Up
-
-    Dim s(1) As Socket
-    Dim t(2) As Thread
+    Dim mS_Listener As Socket
+    Dim mT_Listener As Thread
+    'Dim mT_Shower As Thread
     Dim ss As Socket
+    Dim mFlag_TCP As Boolean = False
+    Dim mUdpSender As New UdpClient
+    Dim mUdpRemoteHost As String
+    Dim mUdpRemotePort As Integer = 5050
+    Dim mUdpRemotePoint As IPEndPoint
+    Dim mUdpConnected As Boolean = False
+    Dim mConnectMode As Integer = 0 '0 bluetooth  1 wifi
 
     Structure IPFormat
         Dim IP As String
         Dim Port As Integer
+        Dim PotentialIP() As String
+
+        Sub New(ByVal i As Integer)
+            ReDim PotentialIP(i)
+        End Sub
     End Structure
+
     Dim IPData(1) As IPFormat
+    'Dim IPData1 As IPFormat = New IPFormat(0)
+
 
     Dim TryTimes As Integer = 1
 
@@ -45,37 +47,43 @@ Public Class frmSrv
 
     Dim Throttle As Integer
     Dim Brake As Integer
-    Dim tmpBrake, tmpThrottle As Integer
+    Dim Clutch As Integer
+    Dim HandBrake As Integer
+
+    Dim tmpBrake, tmpThrottle, tmpClutch, tmpHandBrake As Integer
     Dim Angle As Double
     Dim TmpAngle As Double    'DEBUG  还未输出的转向角
     Dim ShakeRange As Double  'vJoy模式中转向角防抖参数
-    Dim sSet As Integer
+    'Dim sSet As Integer
     Dim sGear As Integer
     Dim sGearUp As Integer
     Dim sGearDn As Integer
-    Dim sSetSR As Integer
+    'Dim sSetSR As Integer
+    Dim sTBType As Integer
     Dim TmpSetSR As Integer
-    'Dim sClearAngle As Integer
+    Dim sTBSkip As Integer
     Dim TmpGear As Integer
     Dim TmpSet As Integer
     Dim TimsUp As Integer = 0
     Dim TimsDn As Integer = 0
     Dim LastThrottle, LastBrake As Integer
+    Dim sCheckCode As Integer
+    Dim DRatio As Double = 1
 
     '------- 方向盘模拟类型 -------
     '0 --- GTA5
     '1 --- 神力科莎 键盘鼠标
     '2 --- 神力科莎 vJoy
     Dim WheelType As Integer = 2
-    'Dim WheelOffset As Double
 
-    'Dim MousePosition As Integer
+
     Dim LastAngle As Double
     Dim XTotalMove As Double   'vJoy模式中为稳定转向角
+
     Dim TAmax, TAmin As Double  'DEBUG 最大/最小转向角
     Dim Kup As Integer
     Dim Kdn As Integer
-    Delegate Sub wt_chaozuoLBox(ByVal TmpStr As String, ByRef LBox As ListBox)
+    Delegate Sub wt_chaozuoLBox(ByVal TmpStr As String, ByRef LBox As Object)
     Delegate Sub wt_chaozuoTBox(ByVal TmpStr As String, ByRef TBox As Object)
     Delegate Sub wt_chaozuoKey(ByVal TmpStr As String, ByVal Act As Integer)
 
@@ -86,42 +94,167 @@ Public Class frmSrv
     Dim WheelMaxAngle As Integer = 900
     Dim vJoyAxisMax As Integer = 32768
 
+    Dim mFlag_Close As Boolean = False
+
+    Dim mFlag_FFB As Boolean = True
+    Dim mFFBData As Integer = 0
+
+    Dim Language As String
+    Public gStringInt As Integer
+
+
+    ''' <summary>
+    ''' 返回某进程PID
+    ''' </summary>
+    ''' <param name="ProcessName">进程名(不带后缀)</param>
+    ''' <returns></returns>
+    ''' <remarks></remarks>
+    Public Function ProcessPidOnly(ByVal ProcessName As String) As String
+        Dim myProcess As Process() = Process.GetProcessesByName(ProcessName)
+        Dim pid As String = ""
+        If myProcess.Length - 1 = 0 Then
+            pid = myProcess(0).Id
+        Else
+            For i As Short = 0 To myProcess.Length - 1
+                pid = pid & myProcess(i).Id & ";"
+            Next
+        End If
+        Return pid
+    End Function
+
+
     Private Sub frmSrv_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
+        Dim PIDList() As String
+        Dim MyPID As String
+
         Try
             Dim strHostName As String = System.Net.Dns.GetHostName()
 
             lblVersionNo.Text = "Ver " & My.Application.Info.Version.ToString
+
+            InitString()
+
+            Language = My.Computer.Info.InstalledUICulture.EnglishName
+            If Language.Contains("Chinese") Then
+                gStringInt = 1
+            Else
+                gStringInt = 0
+            End If
+            '清除残余进程
+            PIDList = ProcessPidOnly("WheelSimu Server").Split(";")
+            MyPID = Process.GetCurrentProcess.Id
+            For Each pid In PIDList
+                If pid <> "" AndAlso pid <> MyPID Then
+                    Process.GetProcessById(pid).Kill()
+                End If
+            Next
+
+            btnStartSrv.Text = sStrings(gStringInt, 26)
+            btn_FFB.Text = IIf(mFlag_FFB = True, sStrings(gStringInt, 24), sStrings(gStringInt, 25))
+            btnIP.Text = sStrings(gStringInt, 27)
+            btnTest.Text = sStrings(gStringInt, 21) & IIf(mFlag_DataChange = True, sStrings(gStringInt, 22), sStrings(gStringInt, 23))
+            lblCntState.Text = sStrings(gStringInt, 29)
+            gboxNetwork.Text = sStrings(gStringInt, 35)
+            gboxGame.Text = sStrings(gStringInt, 36)
+            gboxData.Text = sStrings(gStringInt, 37)
+            lblSwitchTestMode.Text = sStrings(gStringInt, 38)
+            lblNetMode.Text = sStrings(gStringInt, 39)
+
+
+
+            'WIFI方式初始化
+            IPData(0) = New IPFormat(0)
+            IPData(1) = New IPFormat(0)
+
+
             IPData(1).IP = System.Net.Dns.GetHostAddresses(strHostName).GetValue(1).ToString()  '获取本机IP地址
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), "请在App上输入IP地址：" & IPData(1).IP, ListBox1)
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), "请确认IPv4地址正确，否则请手动更改！", ListBox1)
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), "点击 START 后再App上点击 CONNECT", ListBox1)
+            '取得默认网关不为空的IPv4地址
+            Dim i As Integer
+            For Each item In System.Net.Dns.GetHostAddresses(strHostName)
+                If item.ToString().Length <= 15 AndAlso item.ToString().Length >= 7 AndAlso Not item.ToString().EndsWith(".1") Then
+                    i = IPData(1).PotentialIP.Length
+                    ReDim Preserve IPData(1).PotentialIP(i)
+                    IPData(1).PotentialIP(i - 1) = item.ToString()
+                    'Exit For
+                End If
+            Next
+            IPData(1).IP = IPData(1).PotentialIP(0)
+
+            If IPData(1).IP.Length <= 15 AndAlso IPData(1).IP.Length >= 7 Then
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 2) & IPData(1).IP, ListBox1)
+
+                If IPData(1).PotentialIP.Length > 2 Then
+                    For i = 1 To IPData(1).PotentialIP.Length - 2
+                        Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 42) & IPData(1).PotentialIP(i), ListBox1)
+                    Next
+                    tboxIP.Text = IPData(1).PotentialIP(1)
+                End If
+
+            Else
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 3) & IPData(1).IP, ListBox1)
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 4), ListBox1)
+            End If
 
             '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+
             '---------------------- 开始初始化vJoy设备 ----------------------
 
             If Not vJoy.vJoyEnabled Then
-                Err.Raise("vJoy驱动启动失败！")
+                Err.Raise(1, "vJoy", sStrings(gStringInt, 6))
             End If
 
             If Not GetExistingDevices() Then
-                Err.Raise("未找到可用设备！")
+                Err.Raise(2, "vJoy", sStrings(gStringInt, 7))
             End If
 
             If Not vJoy.AcquireVJD(GetCurrentReportId()) Then
-                Err.Raise("无法开启vJoy设备！")
+                Err.Raise(3, "vJoy", sStrings(gStringInt, 8))
             End If
 
             If Not js_update("INIT") Then
-                Err.Raise("vJoy设备初始化失败！")
+                Err.Raise(4, "vJoy", sStrings(gStringInt, 9))
             End If
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), "vJoy设备初始化成功！", ListBox1)
+
+            vJoy.FfbRegisterGenCB(AddressOf FfbFunction1, Nothing)
+
+            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 10), ListBox1)
             'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
+
+            '--------bluetooth
+            If InitBluetooth() = True AndAlso mConnectMode = 0 Then
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 43), ListBox1)
+            Else
+                mConnectMode = 1
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 47), ListBox1)
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 44), ListBox1)
+            End If
+
+            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 5), ListBox1)
+
         Catch ex As Exception
-            Dim StackFrame As New StackFrame()
-            Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+            ShowErr(ex)
         End Try
 
+    End Sub
+
+
+    Private Function InitBluetooth() As Boolean
+        Try
+            Dim btinfo As BluetoothRadio = BluetoothRadio.Default
+            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 46) & btinfo.Name, ListBox1)
+            InitBluetooth = True
+        Catch ex As Exception
+            InitBluetooth = False
+            ShowErr(ex)
+        End Try
+    End Function
+
+    Private Sub ShowErr(ByRef ex)
+        Dim StackFrame As New StackFrame()
+        Dim MethodBase As MethodBase = StackFrame.GetMethod()
+        Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
     End Sub
 
     '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -170,7 +303,7 @@ Public Class frmSrv
         Try
             ' If no target selected then NO-OP
             If vJoyDeviceList.SelectedIndex = -1 Then
-                Err.Raise("未找到可用设备！")
+                Err.Raise(5, "vJoy", sStrings(gStringInt, 7))
             End If
 
             ' Report Id
@@ -181,27 +314,41 @@ Public Class frmSrv
                 Case "UPDATE"
                     ' Axes
                     'Value in the range 0x1-0x8000
-                    '非线性
-                    'tmpBrake = Brake * (tmpBrake + 300)
-                    'tmpThrottle = Throttle * (tmpThrottle + 300)
-                    'If tmpBrake > vJoyAxisMax Then tmpBrake = vJoyAxisMax
-                    'If tmpThrottle > vJoyAxisMax Then tmpThrottle = vJoyAxisMax
+                    If sTBType = 1 Then
+                        '非线性
 
-                    tmpBrake = CInt(Brake * vJoyAxisMax / 100)
-                    tmpThrottle = CInt(Throttle * vJoyAxisMax / 100)
+                        tmpBrake = Brake * (tmpBrake + sTBSkip)
+                        tmpThrottle = Throttle * (tmpThrottle + sTBSkip)
+                        tmpHandBrake = HandBrake * (tmpHandBrake + sTBSkip)
+                        tmpClutch = Clutch * (tmpClutch + sTBSkip)
+                        If tmpBrake > vJoyAxisMax Then tmpBrake = vJoyAxisMax
+                        If tmpThrottle > vJoyAxisMax Then tmpThrottle = vJoyAxisMax
+                        If tmpHandBrake > vJoyAxisMax Then tmpHandBrake = vJoyAxisMax
+                        If tmpClutch > vJoyAxisMax Then tmpClutch = vJoyAxisMax
+                    ElseIf sTBType = 2 Then
+                        tmpBrake = CInt(Brake * vJoyAxisMax / 100)
+                        tmpThrottle = CInt(Throttle * vJoyAxisMax / 100)
+                        tmpHandBrake = CInt(HandBrake * vJoyAxisMax / 100)
+                        tmpClutch = CInt(Clutch * vJoyAxisMax / 100)
+                    End If
 
-                    Report.AxisX = tmpBrake
-                    Report.AxisY = tmpThrottle
 
                     '^^^^^^^^^^^^^^^^^^^^^^^^^^^^转向角防抖^^^^^^^^^^^^^^^^^^^^^^^^^^^^
                     If Math.Abs(Angle - XTotalMove) > ShakeRange Then
                         XTotalMove = Angle
                     End If
                     'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
-                    Report.Dial = 16384 + XTotalMove * SingleX  '(vJoyAxisMax /2) + (CInt(Angle) - WheelOffset) * SingleX
 
-                    'Report.Throttle = Throttle * vJoyAxisMax
-                    'Report.Wheel = vJoyAxisMax / 2 + Angle * SingleX
+                    Report.AxisX = 16384 + XTotalMove * SingleX * DRatio  '(vJoyAxisMax /2) + (CInt(Angle) - WheelOffset) * SingleX
+                    If Report.AxisX > vJoyAxisMax Then
+                        Report.AxisX = vJoyAxisMax
+                    ElseIf Report.AxisX < -vJoyAxisMax Then
+                        Report.AxisX = -vJoyAxisMax
+                    End If
+                    Report.AxisY = tmpThrottle
+                    Report.AxisZ = tmpBrake
+                    Report.AxisXRot = tmpHandBrake
+                    Report.AxisYRot = tmpClutch
 
 
                     'Buttons   Button1按下 0001 - Button1弹起 0000
@@ -235,6 +382,7 @@ Public Class frmSrv
             End Select
 
             '计算发给vJoy的Button值
+
             Report.Buttons = 0
             For i As Integer = 0 To ButtonCount - 1
                 Report.Buttons += TmpButton(i) * (2 ^ i)
@@ -244,11 +392,10 @@ Public Class frmSrv
             vJoy.UpdateVJD(ReportId, Report)
             js_update = True
 
+
         Catch ex As Exception
             js_update = False
-            Dim StackFrame As New StackFrame()
-            Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+            ShowErr(ex)
         End Try
 
     End Function
@@ -256,62 +403,202 @@ Public Class frmSrv
     'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
 
     '服务端
+
+    Dim LastStr As String
     Public Sub Child_WaitData(ByVal i As Integer)
-
-
-        Dim TmpStr As String
-        Dim ShowStr As String
-        Dim RcvStr As String
-        Dim bytes() As Byte ' 用来存储接收到的字节
-        Dim SplitFlag As Integer
+        Dim localEndPoint As IPEndPoint
         Try
+            If mConnectMode = 0 Then
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 45), ListBox1)
+                InitialBluetooth()
 
-            IPData(i).Port = GetPort()
-            s(i) = New Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) '使用TCP协议
-            Dim localEndPoint As New IPEndPoint(IPAddress.Parse(IPData(i).IP), IPData(i).Port) ' 指定IP和Port (应该是本机IP)
-            s(i).Bind(localEndPoint)  ' 绑定到该Socket
+            Else
+                IPData(i).Port = GetPort()
+                If mFlag_TCP Then
+                    mS_Listener = New Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) '使用TCP协议
+                    localEndPoint = New IPEndPoint(IPAddress.Parse(IPData(i).IP), IPData(i).Port) ' 指定IP和Port (应该是本机IP)
+                Else
+                    mS_Listener = New Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) '使用UDP协议
+                    IPData(i).Port += 1
+                    localEndPoint = New IPEndPoint(IPAddress.Parse(IPData(i).IP), IPData(i).Port) ' 指定IP和Port (应该是本机IP) 5050用不了？
+                End If
 
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), "当前电脑使用的端口为：" & IPData(i).Port, ListBox1)
+                mS_Listener.Bind(localEndPoint)  ' 绑定到该Socket
 
-            s(i).Listen(10)  ' 侦听，同时最多接受100个连接
-            ss = s(i).Accept()  '若接收到,则创建一个新的Socket与之连接
-            While (True)
-                ReDim bytes(256)
-                ss.Receive(bytes)  ' 接收数据，若用ss.send(Byte()),则发送数据
-                TmpStr = Encoding.Unicode.GetString(bytes)
-                TmpStr = Trim(Mid(TmpStr, 1, TmpStr.Length - 1))
-                SplitFlag = InStr(TmpStr, "0@")
-                Do Until SplitFlag = 0
-                    RcvStr = Mid(TmpStr, 1, SplitFlag - 1)
-                    Call ProcessStr(RcvStr)
-                    ShowStr = DirectCast((ss.RemoteEndPoint), System.Net.IPEndPoint).ToString & " ：" & RcvStr
-                    'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), ShowStr, ListBox1)   'DEBUG 将收到的控制信号显示到ListBox上
-                    TmpStr = Mid(TmpStr, SplitFlag + 2)
-                    SplitFlag = InStr(TmpStr, "0@")
-                Loop
 
-            End While
+                If mFlag_TCP Then
+                    mS_Listener.Listen(10)  ' 侦听，同时最多接受100个连接   tcp
+                Else
+                    Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 34) & IPData(i).IP & ":" & CStr(IPData(i).Port), ListBox1)
+                End If
+
+            End If
+
+            Child_CreateNewThreadToAwaitMsg()
 
 
         Catch ex As Exception
-            'Dim StackFrame As New StackFrame()
-            'Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
 
             TryTimes += 1
-            If TryTimes = 10 Then TryTimes = 1
+            If TryTimes > 10 Then
+                '防止一直开不起一直在exception循环
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 40), ListBox1)
+                Return
+            End If
+
+            '如果是手机端自行中断，则建立新的线程等待连接 (或UDP模式找不到Port)
+            If Not mFlag_TCP OrElse (Not btnStartSrv.Text = sStrings(gStringInt, 26) AndAlso mFlag_Close = False) Then
+                If mConnectMode = 0 Then
+                    mBluetoothListener.Dispose()
+                Else
+                    mS_Listener.Dispose()
+                End If
+
+                mT_Listener = New Thread(AddressOf Child_WaitData) '建立新的线程
+                mT_Listener.Start(1)  '启动线程
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinTextBox), sStrings(gStringInt, 11), lblCntState)
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 12), ListBox1)
+                TryTimes = 0
+            End If
+
+
         End Try
+    End Sub
+
+
+    Private Sub Child_CreateNewThreadToAwaitMsg()
+        Dim mT_AwaitMsg As Thread
+
+        Try
+            mT_AwaitMsg = New Thread(AddressOf Child_AwaitMsg)
+            mT_AwaitMsg.Start()
+
+        Catch ex As Exception
+
+        End Try
+    End Sub
+
+    Private Sub Child_AwaitMsg()
+
+
+        Dim TmpStr As String
+        Dim RcvStr As String
+        Dim bytes() As Byte ' 用来存储接收到的字节
+        Dim SplitFlag As Integer
+        Dim result As Integer
+        Dim NumGet As Integer
+
+        'bluetooth
+        Dim peerStream As NetworkStream
+
+
+        Try
+            If mConnectMode = 0 Then
+
+                mBluetoothClient = mBluetoothListener.AcceptBluetoothClient() '等待手机蓝牙连接
+                'mIsBluetoothConnected = mBluetoothClient.Connected '断了自动退出，不用检测
+
+            ElseIf mFlag_TCP Then
+                ss = mS_Listener.Accept()  '若接收到,则创建一个新的Socket与之连接
+                ss.ReceiveTimeout = 5000    'tcp
+            Else
+                ss = mS_Listener
+
+                'While (Not mUdpConnected)
+                '首条信息内容是IP和端口
+                ReDim bytes(255)
+                NumGet = ss.Receive(bytes)
+                TmpStr = Encoding.UTF8.GetString(bytes, 0, NumGet)
+                If TmpStr.Contains(":") Then
+                    mUdpRemoteHost = TmpStr.Split(":")(0)
+                    mUdpRemotePort = TmpStr.Split(":")(1)
+                    mUdpRemotePoint = New IPEndPoint(IPAddress.Parse(mUdpRemoteHost), mUdpRemotePort)
+                    'ss.Connect(mUdpRemotePoint)
+                    mUdpConnected = True
+                    Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 41), ListBox1)
+                End If
+
+
+                ' End While
+            End If
+
+            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinTextBox), sStrings(gStringInt, 13), lblCntState)
+            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 14), ListBox1)
+
+            While (True)
+                ReDim bytes(255)
+                If mConnectMode = 0 Then
+                    peerStream = mBluetoothClient.GetStream()
+                    NumGet = peerStream.Read(bytes, 0, 255)
+
+                Else
+                    NumGet = ss.Receive(bytes)  ' 接收数据，若用ss.send(Byte()),则发送数据
+
+                End If
+
+                TmpStr = Encoding.UTF8.GetString(bytes, 0, NumGet)  '微信官方文档指明使用 UTF-8 编码
+                TmpStr = Trim(Replace(TmpStr, Chr(0), ""))  '过滤0在前面/后面
+                TmpStr = LastStr & TmpStr '将上一条不完全的信息合并
+
+                LastStr = ""
+
+                SplitFlag = InStr(TmpStr, "@")
+                Do Until SplitFlag = 0
+                    RcvStr = Mid(TmpStr, 1, SplitFlag - 1)
+                    Call ProcessStr(RcvStr)
+                    'ShowStr = DirectCast((ss.RemoteEndPoint), System.Net.IPEndPoint).ToString & " ：" & RcvStr
+                    'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), RcvStr, ListBox1)   'DEBUG 将收到的控制信号显示到ListBox上
+
+                    'Count += 1
+                    TmpStr = Mid(TmpStr, SplitFlag + 1)
+                    SplitFlag = InStr(TmpStr, "@")
+                Loop
+                '256字节塞满了就不会有asc="0"空字符，如果没满就会出现，过滤掉控制符
+
+                LastStr = Trim(Replace(TmpStr, Chr(0), ""))
+
+                '回复
+                bytes = Encoding.UTF8.GetBytes("OK:" & "FF=" & mFFBData & ",CC=" & sCheckCode & "@")
+                mFFBData = 0
+                ReDim Preserve bytes(63)
+                If mConnectMode = 0 Then
+                    mBluetoothClient.GetStream.Write(bytes, 0, bytes.Length)
+
+                ElseIf mFlag_TCP Then
+                    result = ss.Send(bytes)
+                ElseIf mUdpConnected Then
+                    result = mUdpSender.Send(bytes, bytes.Length, mUdpRemotePoint)
+                End If
+
+            End While
+
+        Catch ex As Exception
+            TmpStr = ex.Message
+            '如果是手机端自行中断，则建立新的线程等待连接
+            If Not btnStartSrv.Text = sStrings(gStringInt, 26) AndAlso mFlag_Close = False Then
+                If mConnectMode = 0 Then
+                    mBluetoothListener.Dispose()
+                Else
+                    mS_Listener.Dispose()
+                End If
+                mT_Listener = New Thread(AddressOf Child_WaitData) '建立新的线程
+                mT_Listener.Start(1)  '启动线程
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinTextBox), sStrings(gStringInt, 11), lblCntState)
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 12), ListBox1)
+            End If
+
+        End Try
+
     End Sub
 
 
     Private Sub ProcessStr(ByVal RcvStr As String)
 
         Dim array() As String
-        Dim MouseX, MouseY As Integer
 
 
         Try
-
+            '接收手机信号
             array = RcvStr.Split(",")
             For Each tmpdata In array
                 If tmpdata.StartsWith("A=") Then              '
@@ -320,379 +607,247 @@ Public Class frmSrv
                     Throttle = Val(Mid(tmpdata, 3))               '油门
                 ElseIf tmpdata.StartsWith("B=") Then              '
                     Brake = Val(Mid(tmpdata, 3))                  '刹车
+                ElseIf tmpdata.StartsWith("C=") Then
+                    Clutch = Val(Mid(tmpdata, 3))                 '离合
+                ElseIf tmpdata.StartsWith("H=") Then              '
+                    HandBrake = Val(Mid(tmpdata, 3))              '手刹
                 ElseIf tmpdata.StartsWith("Gu=") Then             '
                     sGearUp = Val(Mid(tmpdata, 4))                '升挡
                 ElseIf tmpdata.StartsWith("Gd=") Then             '
                     sGearDn = Val(Mid(tmpdata, 4))                '降挡
-                ElseIf tmpdata.StartsWith("G=") Then              '
-                    sGear = Val(Mid(tmpdata, 3))                  '换挡
-                ElseIf tmpdata.StartsWith("S=") Then              '
-                    sSet = Val(Mid(tmpdata, 3))                   '设置灵敏度
-                ElseIf tmpdata.StartsWith("SR=") Then             '
-                    sSetSR = Val(Mid(tmpdata, 4))                 '设置抖动值
+                    'ElseIf tmpdata.StartsWith("G=") Then              '
+                    '    sGear = Val(Mid(tmpdata, 3))                  '换挡
+                    'ElseIf tmpdata.StartsWith("S=") Then              '
+                    '    sSet = Val(Mid(tmpdata, 3))                   '设置灵敏度
+
+                    'ElseIf tmpdata.StartsWith("SR=") Then             '
+                    '    sSetSR = Val(Mid(tmpdata, 4))                 '设置抖动值
+
                     'ElseIf tmpdata.StartsWith("C=") Then              '
                     '    sClearAngle = Val(Mid(tmpdata, 3))            '键鼠:回正方向  vJoy:偏移补偿
+                ElseIf tmpdata.StartsWith("TB=") Then             '
+                    sTBType = Val(Mid(tmpdata, 4))
+                ElseIf tmpdata.StartsWith("TS=") Then             '
+                    sTBSkip = Val(Mid(tmpdata, 4))
+                ElseIf tmpdata.StartsWith("CC=") Then             '
+                    sCheckCode = Val(Mid(tmpdata, 4))
                 End If
             Next
 
 
-            Select Case WheelType
-                Case 0, 1  '键鼠控制
-                    Angle = CInt(Angle)
+            '输出控制信号
 
+            '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            '------------------------------使用vJoy输出控制信号--------------------------
 
-                    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^加减档^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ''调节转向比
 
-                    If sGear <> 0 Then
-                        If sGear = 1 And sGear <> TmpGear Then
-                            Me.Invoke(New wt_chaozuoKey(AddressOf Main_KeyPress), "GearUp", 0)
-                            TimsUp += 1  'DEBUG
-                        ElseIf sGear = -1 And sGear <> TmpGear Then
-                            Me.Invoke(New wt_chaozuoKey(AddressOf Main_KeyPress), "GearDown", 0)
-                            TimsDn += 1  'DEBUG
-                        End If
+            'If sSet <> 0 AndAlso sSet <> TmpSet Then
+            '    SingleX += sSet * 0.5
+            'End If
+            'TmpSet = sSet
 
-                    End If
-                    TmpGear = sGear '换过一次档后的间隔期间 TmpGear 重置为0，避免按一次换挡触发多次换挡
+            ''调节抖动值
 
+            'If sSetSR <> 0 AndAlso sSetSR <> TmpSetSR Then
+            '    ShakeRange += sSetSR * 0.01
+            'End If
+            'TmpSetSR = sSetSR
 
+            If Not js_update("UPDATE") Then
+                Err.Raise(6, "vJoy", sStrings(gStringInt, 15))
+            End If
 
-                    'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv加减档vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
+            'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
 
-
-                    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^油门刹车^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-                    If Throttle <> LastThrottle Then
-                        Me.Invoke(New wt_chaozuoKey(AddressOf Main_KeyPress), "{UP}", Throttle)
-                    End If
-                    If Brake = LastBrake Then
-                        Me.Invoke(New wt_chaozuoKey(AddressOf Main_KeyPress), "{DOWN}", Brake)
-                    End If
-                    LastThrottle = Throttle
-                    LastBrake = Brake
-
-
-
-                    'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv油门刹车vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
-
-
-
-                    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^方向控制^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-                    '先获取当前鼠标位置
-                    MouseX = System.Windows.Forms.Cursor.Position.X
-                    MouseY = System.Windows.Forms.Cursor.Position.Y
-
-                    If sSet <> 0 Then
-                        If sSet = -1 Then
-                            Select Case WheelType
-                                Case 0
-                                    SingleX = (MouseX - MidX) / 90
-
-                                Case 1
-                                    '90度时鼠标偏移的位置/90 = 新的转向比
-                                    SingleX = XTotalMove / 90
-                            End Select
-                        Else 'reset
-                            SingleX = InitSingleX
-                        End If
-                    End If
-
-
-                    Select Case WheelType
-                        Case 0
-                            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-                            SetMouseXY(MidX + Val(SingleX * Angle), 980)
-                            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), "X=" & MouseX & " Y=" & MouseY, tboxMousePosition)
-
-                            'Case 1
-                            '    If sSet = -1 Then
-                            '        '设定方向盘比例后（默认在游戏中方向盘图像90度时设定），调整到手机当前在的角度
-                            '        TmpAngle = Angle - 90
-                            '    Else
-                            '        If sClearAngle = 0 Then
-                            '            TmpAngle = Format(Angle - LastAngle, "0.00")
-                            '            If TmpAngle.ToString.Length > 7 Then
-                            '                TmpAngle = 0
-                            '            End If
-                            '        Else
-                            '            'Angle = 0
-                            '            TmpAngle = 0
-                            '        End If
-                            '    End If
-
-                            '    Dim Move As Integer = Val(SingleX * TmpAngle)
-                            '    XTotalMove += Move
-                            '    LastAngle = Angle
-
-                            '    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^DEBUG^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-                            '    If TAmax < TmpAngle Then
-                            '        TAmax = TmpAngle
-                            '    End If
-                            '    If TAmin > TmpAngle Then
-                            '        TAmin = TmpAngle
-                            '    End If
-
-                            '    'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvDEBUGvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
-
-
-                            '    'While (MouseX <> MidX)
-                            '    MouseX = System.Windows.Forms.Cursor.Position.X
-                            '    'End While
-                            '    SetMouseXY(MouseX + Move, 980)
-                            '    'For i As Integer = 1 To TmpAngle
-                            '    '    SetMouseXY(MouseX + SingleX, 980)
-                            '    'Next
-
-                            '    'MousePosition = MidX + SingleX * Angle
-                    End Select
-                    'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv方向控制vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
-
-                Case 2  'vJoy
-
-                    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-                    '------------------------------使用vJoy输出控制信号--------------------------
-
-                    '调节转向比
-                    If sSet <> 0 AndAlso sSet <> TmpSet Then
-                        SingleX += sSet * 0.5
-                    End If
-                    TmpSet = sSet
-
-                    '调节抖动值
-                    If sSetSR <> 0 AndAlso sSetSR <> TmpSetSR Then
-                        ShakeRange += sSetSR * 0.01
-                    End If
-                    TmpSetSR = sSetSR
-
-                    ''偏移补偿
-                    'If sClearAngle <> 0 Then
-                    '    WheelOffset = Angle
-                    'End If
-
-                    If Not js_update("UPDATE") Then
-                        Err.Raise("向vJoy设备发送信号失败！")
-                    End If
-
-                    'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
-
-            End Select
-
-
-
-
+            'Static ffff As Boolean = False     'AndAlso Not ffff
+            If mFlag_DataChange Then
+                'mT_Shower = New Thread(AddressOf Child_ShowData) '建立新的线程
+                'mT_Shower.Start(1)  '启动线程
+                'ffff = True
+                Child_ShowData(1) '减少CPU占用: while循环线程 30%，  一次性线程 11% ， 现在 3%
+            End If
 
 
         Catch ex As Exception
-            Dim StackFrame As New StackFrame()
-            Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+            ShowErr(ex)
         End Try
 
     End Sub
 
+    Dim mFlag_DataChange As Boolean = False
 
     Public Sub Child_ShowData(ByVal i As Integer)
+
         Try
-            While (True)
-                '键鼠模式
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), GetMouseXY, lblMousePosition)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Angle.ToString, lblSteering)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Brake.ToString, lblBrake)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Throttle.ToString, lblThrottle)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), TimsDn.ToString, lblGearDown)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), TimsUp.ToString, lblGearUp)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(TmpAngle, "0.0").ToString, lblTmpSteer)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), TAmax.ToString, lblTMax)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), TAmin.ToString, lblTMin)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), XTotalMove.ToString, lblSteerData)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), SingleX.ToString, lblSteerRatio)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), WheelOffset.ToString, lblOffset)
+            'While (1)
+            Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(Angle, "0.00").ToString, lblSteering)
 
-                'vJoy模式
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(Angle, "0.00").ToString, lblSteering)
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(XTotalMove, "0.00").ToString, lblSteerData)
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpBrake.ToString, lblBrake)
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpThrottle.ToString, lblThrottle)
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), sGearDn.ToString, lblGearDown)
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), sGearUp.ToString, lblGearUp)
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(ShakeRange, "0.00").ToString, lblShakeRange)
-                Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(SingleX, "0.00").ToString, lblSteerRatio)
-                'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(WheelOffset, "0.00").ToString, lblOffset)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpBrake.ToString, lblBrake)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpThrottle.ToString, lblThrottle)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), HandBrake.ToString, lblBrake)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Clutch.ToString, lblThrottle)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), sGearDn.ToString, lblGearDown)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), sGearUp.ToString, lblGearUp)
 
-            End While
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(XTotalMove, "0.00").ToString, lblSteerData)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(ShakeRange, "0.00").ToString, lblShakeRange)
+            'Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), Format(SingleX, "0.00").ToString, lblSteerRatio)
+            'End While
         Catch ex As Exception
-            '软件关闭时会导致电脑卡死
-            'Dim StackFrame As New StackFrame()
-            'Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+
         End Try
 
     End Sub
 
-
-
-    'Private Function GetPort(ByVal IP As String, ByVal i As Integer) As Integer
-    '    Dim TmpStr() As String
-
-    '    GetPort = 0
-    '    TmpStr = IP.Split(".")
-    '    For j As Integer = 0 To TmpStr.Length - 1
-    '        GetPort += Val(TmpStr(j)) * (j + i) * (TryTimes + 7) + TryTimes
-    '    Next
-    '    While GetPort > 10000
-    '        GetPort -= TryTimes * 777
-    '    End While
-
-    'End Function
     Private Function GetPort() As Integer
-
-        GetPort = 5050 '+ TryTimes
-
-        While GetPort > 10000
-            GetPort -= TryTimes * 777
-        End While
-
+        GetPort = 5050
     End Function
 
     Private Sub Main_ShowinListBox(ByVal TmpStr As String, ByRef LBox As ListBox)
         LBox.Items.Add(TmpStr)
         LBox.Items.Add("")
+        LBox.SelectedIndex = LBox.Items.Count - 1
+
     End Sub
 
     Private Sub Main_ShowinTextBox(ByVal TmpStr As String, ByRef TBox As Object)
-        TBox.Text = TmpStr
-    End Sub
-    Private Sub Main_KeyPress(ByVal TmpStr As String, ByVal Act As Integer)
-        'SendKeys.Send(TmpStr)
         Try
-
-
-            Select Case TmpStr
-                Case "{UP}"      '油门
-                    If Act = 1 Then 'Act=1 表示按下
-                        keybd_event(CByte(Kup), 0, 0, 0)
-                    Else            'Act=0 表示弹起
-                        keybd_event(CByte(Kup), 0, KEYEVENTF_KEYUP, 0)
-                    End If
-
-                Case "{DOWN}"    '刹车
-                    If Act = 1 Then
-                        keybd_event(CByte(Kdn), 0, 0, 0)
-                    Else
-                        keybd_event(CByte(Kdn), 0, KEYEVENTF_KEYUP, 0)
-                    End If
-
-                Case "GearUp"    '升档
-                    keybd_event(CByte(Keys.RControlKey), 0, 0, 0)
-                    keybd_event(CByte(Keys.RControlKey), 0, KEYEVENTF_KEYUP, 0)
-
-                Case "GearDown"  '降档
-                    keybd_event(CByte(Keys.RShiftKey), 0, 0, 0)
-                    keybd_event(CByte(Keys.RShiftKey), 0, KEYEVENTF_KEYUP, 0)
-
-
-            End Select
-
+            TBox.Text = TmpStr
+            Application.DoEvents()
         Catch ex As Exception
-            Dim StackFrame As New StackFrame()
-            Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+
         End Try
 
-
-    End Sub
-
-    Function GetMouseXY() As String
-        Return System.Windows.Forms.Cursor.Position.X.ToString() & ":" & System.Windows.Forms.Cursor.Position.Y.ToString()
-    End Function
-
-    Private Sub SetMouseXY(ByVal x As Integer, ByVal y As Integer)
-        System.Windows.Forms.Cursor.Position = New Point(x, y)
     End Sub
 
 
-    Public WithEvents MyHook As New SystemHook()
+    Private Sub AddWindowsDefender() 'As Integer
+        Dim netFwMgr As INetFwMgr = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwMgr"))
+        Dim app As INetFwAuthorizedApplication = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwAuthorizedApplication"))
 
-    'Private Sub ActionMouse(ByVal sender As System.Object, ByVal e As MouseEventArgs) Handles MyHook.MouseActivity
-    '    lblMousePosition.Text = e.Location.ToString
-    'End Sub
+        '需要以管理员身份运行
+        Try
+            app.Name = Application.ProductName
+            app.ProcessImageFileName = Application.ExecutablePath
+            app.Enabled = True
+            netFwMgr.LocalPolicy.CurrentProfile.AuthorizedApplications.Add(app)
 
+        Catch ex As Exception
+            ShowErr(ex)
+        End Try
+
+    End Sub
 
     Private Sub btnStartSrv_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnStartSrv.Click
         Try
 
-            If btnStartSrv.Text = "START" Then
-                btnStartSrv.Text = "STOP"
+            If mConnectMode = 1 AndAlso IPData(1).IP.Length > 15 Then
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 16), ListBox1)
+                Exit Sub
+            End If
 
-                Select Case WheelType
-                    Case 0   'GTA5
-                        InitSingleX = 5
-                        MaxX = System.Windows.SystemParameters.FullPrimaryScreenWidth
-                        MidX = MaxX / 2
-                        Kup = Keys.W
-                        Kdn = Keys.S
-                        'Case 1   '神力科莎
-                        '    InitSingleX = 50
-                        '    MidX = 960
-                        '    XTotalMove = 0
-                        '    Kup = Keys.Up
-                        '    Kdn = Keys.Down
-                    Case 2
-                        InitSingleX = (vJoyAxisMax / WheelMaxAngle)
-                        XTotalMove = 0
-                        ShakeRange = 0
-                        'WheelOffset = 0
-                End Select
+
+            If btnStartSrv.Text = sStrings(gStringInt, 26) Then
+                btnStartSrv.Text = sStrings(gStringInt, 32)
+
+                '添加 Windows defender 规则
+                AddWindowsDefender()
+
+                InitSingleX = (vJoyAxisMax / WheelMaxAngle)
+                XTotalMove = 0
+                ShakeRange = 0
 
                 SingleX = InitSingleX
 
-                If WheelType = 0 OrElse WheelType = 1 Then
-                    MyHook.KeyHookEnabled = True
-                    MyHook.MouseHookEnabled = True
-                End If
+                mT_Listener = New Thread(AddressOf Child_WaitData) '建立新的线程
+                mT_Listener.Start(1)  '启动线程
 
+                lblCntState.Text = sStrings(gStringInt, 11)
+                'If mFlag_TCP Then
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 18), ListBox1)
+                'End If
 
-                t(1) = New Thread(AddressOf Child_WaitData) '建立新的线程
-                t(1).Start(1)  '启动线程
-                t(2) = New Thread(AddressOf Child_ShowData) '建立新的线程  监听鼠标位置
-                t(2).Start(1)  '启动线程
             Else
-                btnStartSrv.Text = "START"
+                btnStartSrv.Text = sStrings(gStringInt, 26)
+                lblCntState.Text = sStrings(gStringInt, 17)
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 19), ListBox1)
 
-                If WheelType = 0 OrElse WheelType = 1 Then
-                    MyHook.KeyHookEnabled = False
-                    MyHook.MouseHookEnabled = False
+                mUdpConnected = False
+
+                If mConnectMode = 0 Then
+                    mBluetoothListener.Dispose()
+
+                Else
+                    mS_Listener.Dispose()
+                    mS_Listener.Close()  '关闭Socket
                 End If
 
+                mT_Listener.Abort(1)
 
-                s(1).Dispose()
-                s(1).Close()  '关闭Socket
-                t(1).Abort(1)
-                t(2).Abort(1)
+
 
                 TryTimes -= 1
 
             End If
 
         Catch ex As Exception
-            Dim StackFrame As New StackFrame()
-            Dim MethodBase As MethodBase = StackFrame.GetMethod()
-            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+            ShowErr(ex)
         End Try
 
     End Sub
 
+    Private Sub btnDRatio_Click(sender As Object, e As EventArgs) Handles btnDRatio.Click
+        Try
+            DRatio = Val(Trim(tboxDRatio.Text))
+            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 33) & DRatio, ListBox1)
+        Catch ex As Exception
+            ShowErr(ex)
+        End Try
+    End Sub
+
+    Private Sub btnNetMode_Click(sender As Object, e As EventArgs) Handles btnNetMode.Click
+        Try
+
+            If mConnectMode <> 1 Then
+                mConnectMode = 1
+                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 44), ListBox1)
+                Exit Sub
+            End If
+
+            mFlag_TCP = Not mFlag_TCP
+            If mFlag_TCP Then
+                btnNetMode.Text = "TCP"
+            Else
+                btnNetMode.Text = "UDP"
+            End If
+
+        Catch ex As Exception
+            ShowErr(ex)
+        End Try
+    End Sub
+
     Private Sub Form_FormClosing(ByVal sender As System.Object, ByVal e As System.Windows.Forms.FormClosingEventArgs) Handles MyBase.FormClosing
         Try
-            If btnStartSrv.Text = "STOP" Then
-                s(1).Dispose()
-                s(1).Close()  '关闭Socket
-                ss.Disconnect(False)
-                ss.Dispose()
-                ss.Close()
-                t(1).Abort(1)
-                t(2).Abort(1)
+            If btnStartSrv.Text = sStrings(gStringInt, 32) Then
+                mFlag_Close = True
+
+                If mConnectMode = 0 Then
+                    mBluetoothListener.Dispose()
+
+                Else
+                    mS_Listener.Dispose()
+                    mS_Listener.Close()  '关闭Socket
+                End If
+
+                If Not IsNothing(ss) Then
+                    ss.Disconnect(False)
+                    ss.Dispose()
+                    ss.Close()
+                End If
+
+                mT_Listener.Abort(1)
+                'mT_Shower.Abort(1)
             End If
 
         Catch ex As Exception
@@ -705,23 +860,215 @@ Public Class frmSrv
     End Sub
 
 
-    Private Sub btnSetSingleX_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnSetSingleX.Click
-        SingleX = Val(tboxSetSingleX.Text)
-        If SingleX < 0 Then SingleX = 0
-    End Sub
-
-
-    'Private Sub btnOffset_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnOffset.Click
-    '    WheelOffset = Val(tboxOffset.Text)
+    'Private Sub btnSetSingleX_Click(ByVal sender As System.Object, ByVal e As System.EventArgs)
+    '    SingleX = Val(tboxSetSingleX.Text)
+    '    If SingleX < 0 Then SingleX = 0
     'End Sub
 
     Private Sub btnIP_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnIP.Click
+        If mConnectMode <> 1 Then
+            mConnectMode = 1
+            Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 44), ListBox1)
+        End If
         IPData(1).IP = tboxIP.Text
-        Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), "请在App上输入IP地址：" & IPData(1).IP, ListBox1)
+        Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 20) & IPData(1).IP, ListBox1)
     End Sub
 
-    Private Sub btnSetSR_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnSetSR.Click
-        ShakeRange = Val(tboxSetSR.Text)
-        If ShakeRange < 0 Then ShakeRange = 0
+    'Private Sub btnSetSR_Click(ByVal sender As System.Object, ByVal e As System.EventArgs)
+    '    ShakeRange = Val(tboxSetSR.Text)
+    '    If ShakeRange < 0 Then ShakeRange = 0
+    'End Sub
+
+    Private Sub btnTest_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnTest.Click
+        mFlag_DataChange = Not mFlag_DataChange
+        'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 21) & IIf(mFlag_DataChange = True, sStrings(gStringInt, 22), sStrings(gStringInt, 23)), ListBox1)
+        btnTest.Text = sStrings(gStringInt, 21) & IIf(mFlag_DataChange = True, sStrings(gStringInt, 22), sStrings(gStringInt, 23))
+
     End Sub
+
+
+    Private Sub FfbFunction1(ByVal data As System.IntPtr, ByVal userData As Object)
+
+        Try
+
+
+            Dim tmpstr As String
+
+            'Dim Condition As FFB_EFF_COND
+            'If vJoy.Ffb_h_Eff_Cond(data, Condition) = 0 Then
+
+            '    'If (Condition.isY) Then
+            '    '    tmpstr = "Y Axis"
+            '    'Else
+            '    '    tmpstr = "X Axis"
+            '    tmpstr = CStr(Val(Condition.CenterPointOffset) * 10000 / 127)
+            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblCPO)
+
+            '    tmpstr = CStr(Val(Condition.PosCoeff) * 10000 / 127)
+            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblPC)
+
+            '    tmpstr = CStr(Val(Condition.NegCoeff) * 10000 / 127)
+            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblNC)
+
+            '    tmpstr = CStr(Val(Condition.PosSatur) * 10000 / 255)
+            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblPS)
+
+            '    tmpstr = CStr(Val(Condition.NegSatur) * 10000 / 255)
+            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblNS)
+
+            '    tmpstr = CStr(Val(Condition.DeadBand) * 10000 / 255)
+            '    Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblDB)
+
+            'End If
+
+
+            Dim Constant As FFB_EFF_CONSTANT
+
+
+            If mFlag_FFB Then
+                If vJoy.Ffb_h_Eff_Constant(data, Constant) = 0 Then
+
+                    tmpstr = CStr(Constant.EffectBlockIndex)
+                    mFFBData = Val(Constant.Magnitude)
+                    If mFlag_DataChange Then
+                        Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), tmpstr, lblEBI)
+                        Me.Invoke(New wt_chaozuoTBox(AddressOf Main_ShowinTextBox), CStr(mFFBData), lblMG)
+                    End If
+
+                End If
+            End If
+
+
+
+        Catch ex As Exception
+            '    Dim StackFrame As New StackFrame()
+            '    Dim MethodBase As MethodBase = StackFrame.GetMethod()
+            '    Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), MethodBase.Name & ": " & ex.Message, ListBox1)
+        End Try
+    End Sub
+
+
+    Private Sub btn_FFB_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btn_FFB.Click
+        Try
+            mFlag_FFB = Not mFlag_FFB
+            If mFlag_FFB Then
+                btn_FFB.Text = sStrings(gStringInt, 24)
+            Else
+                btn_FFB.Text = sStrings(gStringInt, 25)
+            End If
+
+        Catch ex As Exception
+
+        End Try
+    End Sub
+
+
+
+    'bluetooth
+    Dim mBluetoothClient As InTheHand.Net.Sockets.BluetoothClient
+    Dim mBluetoothListener As BluetoothListener
+    'Dim mIsBluetoothConnected As Boolean
+
+    Private Sub BluetoothMain(sender As Object, e As EventArgs) Handles btnBluetooth.Click
+        mConnectMode = 0
+        Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 43), ListBox1)
+    End Sub
+
+    'BluetoothService
+    Private Sub InitialBluetooth()
+
+        Dim mGUID As Guid = BluetoothService.SerialPort
+
+        Try
+
+            mBluetoothListener = New BluetoothListener(mGUID)
+            mBluetoothListener.Start()
+
+        Catch ex As Exception
+            ShowErr(ex)
+        End Try
+    End Sub
+
+
+
+    'Private Sub getDevice()
+    '    Dim bluetoothListener As BluetoothListener
+
+    '    Try
+    '        Console.WriteLine("Finding Devides...")
+
+    '        Dim cli As BluetoothClient = New BluetoothClient
+    '        Dim devices As IReadOnlyCollection(Of BluetoothDeviceInfo) = cli.DiscoverDevices()
+    '        For Each device As BluetoothDeviceInfo In devices  '设备搜寻           
+
+    '            '//device.Update();
+    '            device.Refresh()
+    '            If device.DeviceName = "HaoPro 2S" Then
+
+
+    '                Console.WriteLine("Connecting...")
+
+    '                If Not device.Connected Then
+    '                    Dim mGUID As Guid = BluetoothService.SerialPort 'Guid.Parse("00001101-0000-1000-8000-00805F9B34FB")
+
+
+    '                    'cli.Connect(device.DeviceAddress, mGUID)   'BluetoothService.SerialPort
+    '                    'Console.WriteLine("Connected!")
+
+    '                    bluetoothListener = New BluetoothListener(mGUID)
+    '                    bluetoothListener.Start()
+    '                    bluetoothClient = bluetoothListener.AcceptBluetoothClient()
+
+    '                    'bluetoothClient = cli
+    '                    ReceiveData()
+
+    '                Else
+    '                    Console.WriteLine("Has Been Connected!")
+    '                End If
+
+
+    '                Exit For
+    '            End If
+    '        Next
+
+    '        'Return True
+    '    Catch ex As Exception
+    '        Console.WriteLine("Failed:" + ex.Message)
+    '    End Try
+
+    'End Sub
+
+    'Private Sub ReceiveData()
+
+
+    '    Try
+    '        isConnected = bluetoothClient.Connected
+    '        While isConnected
+
+    '            Dim receive As String = String.Empty
+
+    '            Dim peerStream As NetworkStream = bluetoothClient.GetStream()
+    '            Dim buffer(255) As Byte
+    '            peerStream.Read(Buffer, 0, 255)
+    '            receive = Encoding.UTF8.GetString(Buffer).ToString().Replace("\0", "")
+
+    '            ' //Console.ReadKey();
+    '            Console.Write(receive)
+
+    '            'send
+
+    '            Dim sendstr As String = "ok!"
+    '            Dim byteArray() As Byte = System.Text.Encoding.ASCII.GetBytes(sendstr)
+    '            bluetoothClient.GetStream.Write(byteArray, 0, byteArray.Length)
+
+    '        End While
+    '    Catch ex As Exception
+    '        Console.Write("Error:" + ex.Message)
+
+    '    End Try
+
+    'End Sub
+
+
 End Class
+
