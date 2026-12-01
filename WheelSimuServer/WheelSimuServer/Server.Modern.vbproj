@@ -26,4 +26,11 @@
     <Reference Include="vJoyInterfaceWrap"><HintPath>vJoyInterfaceWrap.dll</HintPath></Reference>
     <None Include="vJoyInterface.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Import Include="System.Windows.Forms" />
+    <Import Include="System.Drawing" />
+    <Import Include="System.Diagnostics" />
+    <Import Include="System.Linq" />
+    <Import Include="System.Collections.Generic" />
+  </ItemGroup>
 </Project>
