@@ -19,31 +19,64 @@ Public Class frmSrv
     Private Sub StartPreviewDiscovery(ByVal controlPort As Integer, ByVal protocol As String)
         SyncLock previewDiscoveryLock
             StopPreviewDiscovery()
+            Dim listener As UdpClient = Nothing
             Try
-                Dim listener As New UdpClient(5052)
+                Dim advertised As IPAddress = IPAddress.Parse(IPData(1).IP)
+                listener = New UdpClient(AddressFamily.InterNetwork)
+                listener.ExclusiveAddressUse = True
+                listener.Client.Bind(New IPEndPoint(IPAddress.Any, 5052))
                 previewDiscovery = listener
+                Dim activeListener As UdpClient = listener
+                PostUi(Sub() Main_ShowinListBox("Discovery listening: UDP 5052; control " & advertised.ToString() & ":" & controlPort.ToString() & " " & protocol, ListBox1))
                 Dim worker As New Thread(Sub()
                     Try
                         While True
                             Dim remote As New IPEndPoint(IPAddress.Any, 0)
-                            Dim request = Encoding.UTF8.GetString(listener.Receive(remote))
-                            If request = "WHEELSIMU_DISCOVER_V1" Then
+                            Dim request = Encoding.UTF8.GetString(activeListener.Receive(remote))
+                            If request.Trim(ChrW(0)).Trim() <> "WHEELSIMU_DISCOVER_V1" Then Continue While
+                            Try
                                 Dim name = Environment.MachineName.Replace("|", "_")
                                 Dim response = Encoding.UTF8.GetBytes("WHEELSIMU_V1|" & name & "|" & controlPort & "|" & protocol)
-                                Dim advertised As IPAddress = IPAddress.Parse(IPData(1).IP)
-                                Using responseSocket As New UdpClient(New IPEndPoint(advertised, 0))
-                                    responseSocket.Send(response, response.Length, remote)
+                                ' Reply from the advertised control interface. When the listener's
+                                ' route selects that interface, use the discovery socket itself.
+                                Dim routeAddress As IPAddress
+                                Using route As New Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp)
+                                    route.Connect(remote)
+                                    routeAddress = DirectCast(route.LocalEndPoint, IPEndPoint).Address
                                 End Using
-                            End If
+                                If advertised.Equals(IPAddress.Any) OrElse routeAddress.Equals(advertised) Then
+                                    activeListener.Send(response, response.Length, remote)
+                                Else
+                                    Using responseSocket As New UdpClient(New IPEndPoint(advertised, 0))
+                                        responseSocket.Send(response, response.Length, remote)
+                                    End Using
+                                End If
+                                Dim peerText As String = remote.ToString()
+                                PostUi(Sub() Main_ShowinListBox("Discovery reply sent to " & peerText, ListBox1))
+                            Catch ex As SocketException
+                                Dim detail As String = ex.Message
+                                PostUi(Sub() Main_ShowinListBox("Discovery reply failed: " & detail, ListBox1))
+                            End Try
                         End While
                     Catch ex As ObjectDisposedException
                     Catch ex As SocketException
+                        SyncLock previewDiscoveryLock
+                            If Object.ReferenceEquals(previewDiscovery, activeListener) Then
+                                Dim detail As String = ex.Message
+                                PostUi(Sub() Main_ShowinListBox("Discovery listener stopped: " & detail, ListBox1))
+                                previewDiscovery = Nothing
+                                activeListener.Close()
+                            End If
+                        End SyncLock
                     End Try
                 End Sub)
                 worker.IsBackground = True
                 worker.Start()
-            Catch ex As SocketException
-                ' Manual IP remains available if discovery port is occupied.
+            Catch ex As Exception
+                If listener IsNot Nothing Then listener.Close()
+                previewDiscovery = Nothing
+                Dim detail As String = ex.Message
+                PostUi(Sub() Main_ShowinListBox("Discovery start failed (UDP 5052): " & detail, ListBox1))
             End Try
         End SyncLock
     End Sub
