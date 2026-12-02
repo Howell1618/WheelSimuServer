@@ -31,12 +31,12 @@ Imports System.Runtime.InteropServices
 '
 ' You can specify all the values or you can default the Build and Revision Numbers 
 ' by using the '*' as shown below:
-' <Assembly: AssemblyVersion("7.0.1.0")> 
+' <Assembly: AssemblyVersion("7.0.1.1")> 
 
 '(A)大版本.(B)小版本（同版本内手机/PC端互通）.(C)手机/PC端大版本.(D)手机/PC端小版本
 '手机/PC端 相对应版本 AB相同 ， CD可能不同
 <Assembly: AssemblyVersion("7.0.0.0")>
 '总共发布的版本号
-<Assembly: AssemblyFileVersion("1.0.2.3")>
+<Assembly: AssemblyFileVersion("1.0.2.4")>
 
 <Assembly: NeutralResourcesLanguageAttribute("zh")> 

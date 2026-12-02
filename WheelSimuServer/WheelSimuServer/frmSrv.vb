@@ -296,11 +296,13 @@ Public Class frmSrv
     Private Function InitBluetooth() As Boolean
         Try
             Dim btinfo As BluetoothRadio = BluetoothRadio.Default
+            If btinfo Is Nothing Then Throw New InvalidOperationException("No Bluetooth radio detected.")
             Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 46) & btinfo.Name, ListBox1)
             InitBluetooth = True
         Catch ex As Exception
             InitBluetooth = False
             ShowErr(ex)
+            PostUi(Sub() Main_ShowinListBox(ex.ToString(), ListBox1))
         End Try
     End Function
 
@@ -534,6 +536,7 @@ Public Class frmSrv
                         End If
                     Catch ex As Exception
                         If IsRunning() Then
+                            ShowErr(ex)
                             Status(11, 12)
                             Thread.Sleep(100)
                         End If
@@ -694,6 +697,8 @@ Public Class frmSrv
         Return fields.TryGetValue(key, raw) AndAlso Integer.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, value) AndAlso value >= lo AndAlso value <= hi
     End Function
 
+    Private lastVJoyErrorTick As Long
+
     Private Function ApplyFrame(ByVal frame As String, ByVal udp As Boolean, ByRef code As Integer) As Boolean
         If frame.Length = 0 OrElse frame.Length > MaxFrame Then Return False
         Dim fields As New Dictionary(Of String, String)(StringComparer.Ordinal)
@@ -723,7 +728,14 @@ Public Class frmSrv
         sTBType = mode
         sTBSkip = stepSize
         sCheckCode = code
-        If Not js_update("UPDATE") Then Throw New InvalidOperationException("vJoy update failed")
+        If Not js_update("UPDATE") Then
+            If AgeMs(lastVJoyErrorTick) >= 1000 OrElse lastVJoyErrorTick = 0 Then
+                lastVJoyErrorTick = Stopwatch.GetTimestamp()
+                Dim deviceStatus As String = vJoy.GetVJDStatus(CUInt(ReportId)).ToString()
+                PostUi(Sub() Main_ShowinListBox("vJoy update failed; device " & ReportId.ToString() & ": " & deviceStatus & "; control not applied.", ListBox1))
+            End If
+            Return False
+        End If
         lastSequence = code
         If Volatile.Read(mFlag_DataChange) AndAlso AgeMs(lastUiTick) >= 50 AndAlso Interlocked.CompareExchange(uiPending, 1, 0) = 0 Then
             lastUiTick = Stopwatch.GetTimestamp()
