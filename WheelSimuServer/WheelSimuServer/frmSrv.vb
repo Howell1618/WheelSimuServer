@@ -677,23 +677,54 @@ Public Class frmSrv
 
     ' RFCOMM uses a dedicated blocking reader. The watchdog closes the client
     ' to unblock a stalled read/write without changing the TCP/UDP paths.
+    Private ReadOnly bluetoothLogLock As New Object()
+    Private ReadOnly bluetoothLogPath As String = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WheelSimuServer", "logs", "bluetooth.log")
+
+    Private Sub BluetoothLog(ByVal message As String)
+        Dim line As String = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") & " [BT] " & message
+        Try
+            SyncLock bluetoothLogLock
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(bluetoothLogPath))
+                If System.IO.File.Exists(bluetoothLogPath) AndAlso New System.IO.FileInfo(bluetoothLogPath).Length > 2097152 Then
+                    System.IO.File.Copy(bluetoothLogPath, bluetoothLogPath & ".old", True)
+                    System.IO.File.Delete(bluetoothLogPath)
+                End If
+                System.IO.File.AppendAllText(bluetoothLogPath, line & Environment.NewLine)
+            End SyncLock
+        Catch ex As Exception
+            Dim detail As String = ex.Message
+            PostUi(Sub() Main_ShowinListBox("Bluetooth log file error: " & detail, ListBox1))
+        End Try
+        PostUi(Sub() Main_ShowinListBox(line, ListBox1))
+    End Sub
+
     Private Sub RunBluetoothStream(ByVal client As BluetoothClient)
         Dim buffer(4095) As Byte
         Dim pending As New StringBuilder()
         Dim discard As Boolean = False
         Dim lastValid As Long = Stopwatch.GetTimestamp()
+        Dim started As Long = Stopwatch.GetTimestamp()
+        Dim rxBytes As Long = 0
+        Dim rxFrames As Long = 0
+        Dim txAcks As Long = 0
+        Dim rejected As Long = 0
+        Dim lastRxCode As Integer = -1
+        Dim lastTxCode As Integer = -1
+        Dim lastReport As Long = started
+        Dim reason As String = "server stopped"
         Dim firstRead As Boolean = True
         Dim firstFrame As Boolean = True
         Dim firstAck As Boolean = True
         Dim timedOut As Integer = 0
         lastSequence = -1
         ResetPreviewControls()
-        PostUi(Sub() Main_ShowinListBox("Bluetooth RFCOMM accepted; waiting for control data.", ListBox1))
+        BluetoothLog("RFCOMM accepted; waiting for control data.")
         Using finished As New ManualResetEvent(False)
             Dim watchdog As New Thread(Sub()
                 While Not finished.WaitOne(50)
                     If Not IsRunning() OrElse AgeMs(Interlocked.Read(lastValid)) >= TimeoutMs Then
                         Interlocked.Exchange(timedOut, 1)
+                        BluetoothLog("Watchdog closing client; running=" & IsRunning().ToString() & "; valid RX age ms=" & AgeMs(Interlocked.Read(lastValid)).ToString("F0"))
                         Try
                             client.Dispose()
                         Catch
@@ -709,13 +740,15 @@ Public Class frmSrv
                 While IsRunning() AndAlso Volatile.Read(timedOut) = 0
                     Dim count As Integer = stream.Read(buffer, 0, buffer.Length)
                     If count = 0 Then
-                        PostUi(Sub() Main_ShowinListBox("Bluetooth peer closed the stream (EOF).", ListBox1))
+                        reason = "peer EOF"
+                        BluetoothLog(reason)
                         Exit While
                     End If
+                    rxBytes += count
                     If firstRead Then
                         firstRead = False
                         Dim bytes As Integer = count
-                        PostUi(Sub() Main_ShowinListBox("Bluetooth first RX: " & bytes.ToString() & " bytes.", ListBox1))
+                        BluetoothLog("First RX: " & bytes.ToString() & " bytes.")
                     End If
                     For i As Integer = 0 To count - 1
                         If Not IsRunning() OrElse Volatile.Read(timedOut) <> 0 Then Exit For
@@ -724,23 +757,26 @@ Public Class frmSrv
                             Dim code As Integer
                             Dim frame As String = pending.ToString()
                             If Not discard AndAlso ApplyFrame(frame, False, code) Then
+                                rxFrames += 1
+                                lastRxCode = code
                                 Interlocked.Exchange(lastValid, Stopwatch.GetTimestamp())
                                 If firstFrame Then
                                     firstFrame = False
-                                    PostUi(Sub() Main_ShowinListBox("Bluetooth first valid control frame.", ListBox1))
+                                    BluetoothLog("First valid control frame; CC=" & code.ToString())
                                 End If
                                 Dim ack() As Byte = AckBytes(code)
                                 stream.Write(ack, 0, ack.Length)
                                 stream.Flush()
+                                txAcks += 1
+                                lastTxCode = code
                                 If firstAck Then
                                     firstAck = False
-                                    PostUi(Sub() Main_ShowinListBox("Bluetooth first ACK written.", ListBox1))
+                                    BluetoothLog("First ACK written; CC=" & code.ToString() & "; bytes=" & ack.Length.ToString())
                                 End If
                                 StatusConnectedOnce()
-                            ElseIf firstFrame AndAlso frame.Length > 0 Then
-                                firstFrame = False
-                                Dim detail As String = "Bluetooth first control frame rejected or vJoy update failed; length=" & frame.Length.ToString()
-                                PostUi(Sub() Main_ShowinListBox(detail, ListBox1))
+                            ElseIf frame.Length > 0 Then
+                                rejected += 1
+                                If rejected = 1 Then BluetoothLog("First rejected control frame or vJoy failure; length=" & frame.Length.ToString())
                             End If
                             pending.Clear()
                             discard = False
@@ -753,15 +789,21 @@ Public Class frmSrv
                             End If
                         End If
                     Next
+                    If AgeMs(lastReport) >= 500 Then
+                        lastReport = Stopwatch.GetTimestamp()
+                        BluetoothLog("RX bytes=" & rxBytes.ToString() & "; valid frames=" & rxFrames.ToString() & "; ACKs=" & txAcks.ToString() & "; rejected=" & rejected.ToString() & "; last RX CC=" & lastRxCode.ToString() & "; last TX CC=" & lastTxCode.ToString())
+                    End If
                 End While
             Catch ex As Exception
                 If IsRunning() Then
                     Dim detail As String = If(Volatile.Read(timedOut) <> 0, "Bluetooth control watchdog timeout: ", "Bluetooth stream error: ") & ex.ToString()
-                    PostUi(Sub() Main_ShowinListBox(detail, ListBox1))
+                    reason = detail
+                    BluetoothLog(detail)
                 End If
             Finally
                 finished.Set()
                 watchdog.Join()
+                BluetoothLog("Session end; duration ms=" & AgeMs(started).ToString("F0") & "; RX bytes=" & rxBytes.ToString() & "; valid frames=" & rxFrames.ToString() & "; ACKs=" & txAcks.ToString() & "; rejected=" & rejected.ToString() & "; last RX CC=" & lastRxCode.ToString() & "; last TX CC=" & lastTxCode.ToString() & "; watchdog=" & timedOut.ToString() & "; reason=" & reason)
             End Try
         End Using
     End Sub
@@ -953,6 +995,7 @@ Public Class frmSrv
             If mConnectMode = 0 Then
                 mBluetoothListener = New BluetoothListener(BluetoothService.SerialPort)
                 mBluetoothListener.Start()
+                BluetoothLog("Listener started; version=" & My.Application.Info.Version.ToString() & "; log=" & bluetoothLogPath)
             Else
                 Dim bindIP As IPAddress = Nothing
                 If Not IPAddress.TryParse(IPData(1).IP, bindIP) OrElse bindIP.AddressFamily <> AddressFamily.InterNetwork Then Throw New ArgumentException(sStrings(gStringInt, 16))

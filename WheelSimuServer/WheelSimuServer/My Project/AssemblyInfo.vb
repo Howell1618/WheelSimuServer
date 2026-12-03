@@ -35,8 +35,8 @@ Imports System.Runtime.InteropServices
 
 '(A)大版本.(B)小版本（同版本内手机/PC端互通）.(C)手机/PC端大版本.(D)手机/PC端小版本
 '手机/PC端 相对应版本 AB相同 ， CD可能不同
-<Assembly: AssemblyVersion("7.0.1.4")>
+<Assembly: AssemblyVersion("7.0.1.5")>
 '总共发布的版本号
-<Assembly: AssemblyFileVersion("1.0.2.7")>
+<Assembly: AssemblyFileVersion("1.0.2.8")>
 
 <Assembly: NeutralResourcesLanguageAttribute("zh")> 
