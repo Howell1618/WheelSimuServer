@@ -92,6 +92,9 @@ Public Class frmSrv
 
     Private Sub ResetPreviewControls()
         connectedShown = False
+        compactFeedback = False
+        feedbackHz = 0
+        lastFeedbackTick = 0
         Angle = 0
         XTotalMove = 0
         Throttle = 0
@@ -659,8 +662,10 @@ Public Class frmSrv
                     If lastSequence = code AndAlso AgeMs(lastValid) < TimeoutMs Then
                         lastValid = Stopwatch.GetTimestamp()
                     End If
-                    Dim ack() As Byte = AckBytes(code)
-                    mS_Listener.SendTo(ack, reply)
+                    If FeedbackDue() Then
+                        Dim ack() As Byte = AckBytes(code)
+                        mS_Listener.SendTo(ack, reply)
+                    End If
                     StatusConnectedOnce()
                 End If
             Next
@@ -677,54 +682,20 @@ Public Class frmSrv
 
     ' RFCOMM uses a dedicated blocking reader. The watchdog closes the client
     ' to unblock a stalled read/write without changing the TCP/UDP paths.
-    Private ReadOnly bluetoothLogLock As New Object()
-    Private ReadOnly bluetoothLogPath As String = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WheelSimuServer", "logs", "bluetooth.log")
-
-    Private Sub BluetoothLog(ByVal message As String)
-        Dim line As String = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") & " [BT] " & message
-        Try
-            SyncLock bluetoothLogLock
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(bluetoothLogPath))
-                If System.IO.File.Exists(bluetoothLogPath) AndAlso New System.IO.FileInfo(bluetoothLogPath).Length > 2097152 Then
-                    System.IO.File.Copy(bluetoothLogPath, bluetoothLogPath & ".old", True)
-                    System.IO.File.Delete(bluetoothLogPath)
-                End If
-                System.IO.File.AppendAllText(bluetoothLogPath, line & Environment.NewLine)
-            End SyncLock
-        Catch ex As Exception
-            Dim detail As String = ex.Message
-            PostUi(Sub() Main_ShowinListBox("Bluetooth log file error: " & detail, ListBox1))
-        End Try
-        PostUi(Sub() Main_ShowinListBox(line, ListBox1))
-    End Sub
-
+    ' RFCOMM blocking reader; watchdog interrupts stalled I/O.
     Private Sub RunBluetoothStream(ByVal client As BluetoothClient)
         Dim buffer(4095) As Byte
         Dim pending As New StringBuilder()
         Dim discard As Boolean = False
         Dim lastValid As Long = Stopwatch.GetTimestamp()
-        Dim started As Long = Stopwatch.GetTimestamp()
-        Dim rxBytes As Long = 0
-        Dim rxFrames As Long = 0
-        Dim txAcks As Long = 0
-        Dim rejected As Long = 0
-        Dim lastRxCode As Integer = -1
-        Dim lastTxCode As Integer = -1
-        Dim lastReport As Long = started
-        Dim reason As String = "server stopped"
-        Dim firstRead As Boolean = True
-        Dim firstFrame As Boolean = True
-        Dim firstAck As Boolean = True
         Dim timedOut As Integer = 0
         lastSequence = -1
         ResetPreviewControls()
-        BluetoothLog("RFCOMM accepted; waiting for control data.")
         Using finished As New ManualResetEvent(False)
             Dim watchdog As New Thread(Sub()
                 While Not finished.WaitOne(50)
                     If Not IsRunning() OrElse AgeMs(Interlocked.Read(lastValid)) >= TimeoutMs Then
                         Interlocked.Exchange(timedOut, 1)
-                        BluetoothLog("Watchdog closing client; running=" & IsRunning().ToString() & "; valid RX age ms=" & AgeMs(Interlocked.Read(lastValid)).ToString("F0"))
                         Try
                             client.Dispose()
                         Catch
@@ -739,44 +710,19 @@ Public Class frmSrv
                 Dim stream As System.IO.Stream = client.GetStream()
                 While IsRunning() AndAlso Volatile.Read(timedOut) = 0
                     Dim count As Integer = stream.Read(buffer, 0, buffer.Length)
-                    If count = 0 Then
-                        reason = "peer EOF"
-                        BluetoothLog(reason)
-                        Exit While
-                    End If
-                    rxBytes += count
-                    If firstRead Then
-                        firstRead = False
-                        Dim bytes As Integer = count
-                        BluetoothLog("First RX: " & bytes.ToString() & " bytes.")
-                    End If
+                    If count = 0 Then Exit While
                     For i As Integer = 0 To count - 1
                         If Not IsRunning() OrElse Volatile.Read(timedOut) <> 0 Then Exit For
                         Dim ch As Char = ChrW(buffer(i))
                         If ch = "@"c Then
                             Dim code As Integer
-                            Dim frame As String = pending.ToString()
-                            If Not discard AndAlso ApplyFrame(frame, False, code) Then
-                                rxFrames += 1
-                                lastRxCode = code
+                            If Not discard AndAlso ApplyFrame(pending.ToString(), False, code) Then
                                 Interlocked.Exchange(lastValid, Stopwatch.GetTimestamp())
-                                If firstFrame Then
-                                    firstFrame = False
-                                    BluetoothLog("First valid control frame; CC=" & code.ToString())
-                                End If
-                                Dim ack() As Byte = AckBytes(code)
-                                stream.Write(ack, 0, ack.Length)
-                                stream.Flush()
-                                txAcks += 1
-                                lastTxCode = code
-                                If firstAck Then
-                                    firstAck = False
-                                    BluetoothLog("First ACK written; CC=" & code.ToString() & "; bytes=" & ack.Length.ToString())
+                                If FeedbackDue() Then
+                                    Dim ack() As Byte = AckBytes(code)
+                                    stream.Write(ack, 0, ack.Length)
                                 End If
                                 StatusConnectedOnce()
-                            ElseIf frame.Length > 0 Then
-                                rejected += 1
-                                If rejected = 1 Then BluetoothLog("First rejected control frame or vJoy failure; length=" & frame.Length.ToString())
                             End If
                             pending.Clear()
                             discard = False
@@ -789,21 +735,16 @@ Public Class frmSrv
                             End If
                         End If
                     Next
-                    If AgeMs(lastReport) >= 500 Then
-                        lastReport = Stopwatch.GetTimestamp()
-                        BluetoothLog("RX bytes=" & rxBytes.ToString() & "; valid frames=" & rxFrames.ToString() & "; ACKs=" & txAcks.ToString() & "; rejected=" & rejected.ToString() & "; last RX CC=" & lastRxCode.ToString() & "; last TX CC=" & lastTxCode.ToString())
-                    End If
                 End While
             Catch ex As Exception
                 If IsRunning() Then
-                    Dim detail As String = If(Volatile.Read(timedOut) <> 0, "Bluetooth control watchdog timeout: ", "Bluetooth stream error: ") & ex.ToString()
-                    reason = detail
-                    BluetoothLog(detail)
+                    Dim detail As String = If(Volatile.Read(timedOut) <> 0, "Bluetooth control timeout", "Bluetooth: " & ex.Message)
+                    PostUi(Sub() Main_ShowinListBox(detail, ListBox1))
                 End If
             Finally
                 finished.Set()
                 watchdog.Join()
-                BluetoothLog("Session end; duration ms=" & AgeMs(started).ToString("F0") & "; RX bytes=" & rxBytes.ToString() & "; valid frames=" & rxFrames.ToString() & "; ACKs=" & txAcks.ToString() & "; rejected=" & rejected.ToString() & "; last RX CC=" & lastRxCode.ToString() & "; last TX CC=" & lastTxCode.ToString() & "; watchdog=" & timedOut.ToString() & "; reason=" & reason)
+                If IsRunning() Then Status(11, 12)
             End Try
         End Using
     End Sub
@@ -831,8 +772,10 @@ Public Class frmSrv
                         Dim code As Integer
                         If Not discard AndAlso ApplyFrame(pending.ToString(), False, code) Then
                             lastValid = Stopwatch.GetTimestamp()
-                            Dim ack() As Byte = AckBytes(code)
-                            stream.Write(ack, 0, ack.Length)
+                            If FeedbackDue() Then
+                                Dim ack() As Byte = AckBytes(code)
+                                stream.Write(ack, 0, ack.Length)
+                            End If
                             StatusConnectedOnce()
                         End If
                         pending.Clear()
@@ -850,11 +793,23 @@ Public Class frmSrv
         End While
     End Sub
 
+    Private compactFeedback As Boolean = False
+    Private feedbackHz As Integer = 0
+    Private lastFeedbackTick As Long = 0
+
+    Private Function FeedbackDue() As Boolean
+        If feedbackHz = 0 OrElse lastFeedbackTick = 0 OrElse AgeMs(lastFeedbackTick) >= 1000.0 / feedbackHz Then
+            lastFeedbackTick = Stopwatch.GetTimestamp()
+            Return True
+        End If
+        Return False
+    End Function
+
     Private Function AckBytes(ByVal code As Integer) As Byte()
         Dim force As Integer = Interlocked.Exchange(mFFBData, 0)
         If Not Volatile.Read(mFlag_FFB) Then force = 0
         Dim data() As Byte = Encoding.UTF8.GetBytes("OK:FF=" & force.ToString(CultureInfo.InvariantCulture) & ",CC=" & code.ToString(CultureInfo.InvariantCulture) & "@")
-        Array.Resize(data, 64)
+        If Not compactFeedback Then Array.Resize(data, 64)
         Return data
     End Function
 
@@ -903,6 +858,15 @@ Public Class frmSrv
             Return False
         End If
         lastSequence = code
+        ' Opt-in on every valid frame; legacy clients retain padded per-frame ACKs.
+        Dim pv As Integer
+        Dim requestedHz As Integer
+        Dim nextCompact As Boolean = ReadInt(fields, "PV", 2, 2, pv)
+        Dim nextHz As Integer = 0
+        If nextCompact AndAlso ReadInt(fields, "AF", 0, 100, requestedHz) Then nextHz = If(requestedHz = 0, 0, Math.Max(5, requestedHz))
+        If compactFeedback <> nextCompact OrElse feedbackHz <> nextHz Then lastFeedbackTick = 0
+        compactFeedback = nextCompact
+        feedbackHz = nextHz
         If Volatile.Read(mFlag_DataChange) AndAlso AgeMs(lastUiTick) >= 50 AndAlso Interlocked.CompareExchange(uiPending, 1, 0) = 0 Then
             lastUiTick = Stopwatch.GetTimestamp()
             Dim angleText As String = a.ToString("0.00", CultureInfo.InvariantCulture)
@@ -995,7 +959,6 @@ Public Class frmSrv
             If mConnectMode = 0 Then
                 mBluetoothListener = New BluetoothListener(BluetoothService.SerialPort)
                 mBluetoothListener.Start()
-                BluetoothLog("Listener started; version=" & My.Application.Info.Version.ToString() & "; log=" & bluetoothLogPath)
             Else
                 Dim bindIP As IPAddress = Nothing
                 If Not IPAddress.TryParse(IPData(1).IP, bindIP) OrElse bindIP.AddressFamily <> AddressFamily.InterNetwork Then Throw New ArgumentException(sStrings(gStringInt, 16))
