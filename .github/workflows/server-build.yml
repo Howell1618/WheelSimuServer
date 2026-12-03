@@ -11,13 +11,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [net472, net10]
+        target: [net472, net10, net10-slim]
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
       - uses: NuGet/setup-nuget@v2
       - uses: actions/setup-dotnet@v4
-        if: matrix.target == 'net10'
+        if: matrix.target != 'net472'
         with:
           dotnet-version: '10.0.x'
       - name: Build Framework compatibility target
@@ -30,15 +30,32 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item WheelSimuServer/WheelSimuServer/vJoyInterface.dll WheelSimuServer/WheelSimuServer/bin/ci/ -Force
       - name: Build modern runtime compatibility target
-        if: matrix.target == 'net10'
+        if: matrix.target != 'net472'
         shell: pwsh
         run: |
-          dotnet publish WheelSimuServer/WheelSimuServer/Server.Modern.vbproj -c Release -r win-x86 --self-contained true -o out/modern
+          dotnet publish WheelSimuServer/WheelSimuServer/Server.Modern.vbproj -c Release -r win-x86 --self-contained ${{ matrix.target == 'net10' && 'true' || 'false' }} -o out/modern
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify compiled assembly version
+        shell: pwsh
+        run: |
+          $source = Get-Content 'WheelSimuServer/WheelSimuServer/My Project/AssemblyInfo.vb' -Raw
+          $match = [regex]::Match($source, '(?m)^\s*<Assembly: AssemblyVersion\("([^"]+)"\)>')
+          if (-not $match.Success) { throw 'Missing active AssemblyVersion' }
+          $expected = $match.Groups[1].Value
+          if ('${{ matrix.target }}' -eq 'net472') {
+            $binary = Get-ChildItem 'WheelSimuServer/WheelSimuServer/bin/ci' -Filter '*.exe' | Where-Object { $_.Name -notlike '*.vshost.exe' } | Select-Object -First 1
+          } else {
+            $binary = Get-Item 'out/modern/WheelSimu Server.dll'
+          }
+          if (-not $binary) { throw 'Missing application binary' }
+          $actual = [Reflection.AssemblyName]::GetAssemblyName($binary.FullName).Version.ToString()
+          if ($actual -ne $expected) { throw "Version mismatch: expected $expected, got $actual" }
+          "Verified assembly version: $actual"
+          "SERVER_VERSION=$actual" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: WheelSimuServer-${{ matrix.target }}-x86
+          name: WheelSimuServer-${{ env.SERVER_VERSION }}-${{ matrix.target }}-x86
           path: |
             WheelSimuServer/WheelSimuServer/bin/ci/
             out/modern/
