@@ -558,7 +558,7 @@ Public Class frmSrv
                         If mConnectMode = 0 Then
                             mBluetoothClient = mBluetoothListener.AcceptBluetoothClient()
                             If Not IsRunning() Then Exit While
-                            RunStream(mBluetoothClient.GetStream())
+                            RunBluetoothStream(mBluetoothClient)
                         Else
                             ss = mS_Listener.Accept()
                             If Not IsRunning() Then Exit While
@@ -673,6 +673,97 @@ Public Class frmSrv
             connectedShown = True
             Status(13, 14)
         End If
+    End Sub
+
+    ' RFCOMM uses a dedicated blocking reader. The watchdog closes the client
+    ' to unblock a stalled read/write without changing the TCP/UDP paths.
+    Private Sub RunBluetoothStream(ByVal client As BluetoothClient)
+        Dim buffer(4095) As Byte
+        Dim pending As New StringBuilder()
+        Dim discard As Boolean = False
+        Dim lastValid As Long = Stopwatch.GetTimestamp()
+        Dim firstRead As Boolean = True
+        Dim firstFrame As Boolean = True
+        Dim firstAck As Boolean = True
+        Dim timedOut As Integer = 0
+        lastSequence = -1
+        ResetPreviewControls()
+        PostUi(Sub() Main_ShowinListBox("Bluetooth RFCOMM accepted; waiting for control data.", ListBox1))
+        Using finished As New ManualResetEvent(False)
+            Dim watchdog As New Thread(Sub()
+                While Not finished.WaitOne(50)
+                    If Not IsRunning() OrElse AgeMs(Interlocked.Read(lastValid)) >= TimeoutMs Then
+                        Interlocked.Exchange(timedOut, 1)
+                        Try
+                            client.Dispose()
+                        Catch
+                        End Try
+                        Exit While
+                    End If
+                End While
+            End Sub)
+            watchdog.IsBackground = True
+            watchdog.Start()
+            Try
+                Dim stream As System.IO.Stream = client.GetStream()
+                While IsRunning() AndAlso Volatile.Read(timedOut) = 0
+                    Dim count As Integer = stream.Read(buffer, 0, buffer.Length)
+                    If count = 0 Then
+                        PostUi(Sub() Main_ShowinListBox("Bluetooth peer closed the stream (EOF).", ListBox1))
+                        Exit While
+                    End If
+                    If firstRead Then
+                        firstRead = False
+                        Dim bytes As Integer = count
+                        PostUi(Sub() Main_ShowinListBox("Bluetooth first RX: " & bytes.ToString() & " bytes.", ListBox1))
+                    End If
+                    For i As Integer = 0 To count - 1
+                        If Not IsRunning() OrElse Volatile.Read(timedOut) <> 0 Then Exit For
+                        Dim ch As Char = ChrW(buffer(i))
+                        If ch = "@"c Then
+                            Dim code As Integer
+                            Dim frame As String = pending.ToString()
+                            If Not discard AndAlso ApplyFrame(frame, False, code) Then
+                                Interlocked.Exchange(lastValid, Stopwatch.GetTimestamp())
+                                If firstFrame Then
+                                    firstFrame = False
+                                    PostUi(Sub() Main_ShowinListBox("Bluetooth first valid control frame.", ListBox1))
+                                End If
+                                Dim ack() As Byte = AckBytes(code)
+                                stream.Write(ack, 0, ack.Length)
+                                stream.Flush()
+                                If firstAck Then
+                                    firstAck = False
+                                    PostUi(Sub() Main_ShowinListBox("Bluetooth first ACK written.", ListBox1))
+                                End If
+                                StatusConnectedOnce()
+                            ElseIf firstFrame AndAlso frame.Length > 0 Then
+                                firstFrame = False
+                                Dim detail As String = "Bluetooth first control frame rejected or vJoy update failed; length=" & frame.Length.ToString()
+                                PostUi(Sub() Main_ShowinListBox(detail, ListBox1))
+                            End If
+                            pending.Clear()
+                            discard = False
+                        ElseIf ch <> ChrW(0) AndAlso Not discard Then
+                            If pending.Length >= MaxFrame Then
+                                pending.Clear()
+                                discard = True
+                            Else
+                                pending.Append(ch)
+                            End If
+                        End If
+                    Next
+                End While
+            Catch ex As Exception
+                If IsRunning() Then
+                    Dim detail As String = If(Volatile.Read(timedOut) <> 0, "Bluetooth control watchdog timeout: ", "Bluetooth stream error: ") & ex.ToString()
+                    PostUi(Sub() Main_ShowinListBox(detail, ListBox1))
+                End If
+            Finally
+                finished.Set()
+                watchdog.Join()
+            End Try
+        End Using
     End Sub
 
     Private Sub RunStream(ByVal stream As System.IO.Stream)
