@@ -946,6 +946,10 @@ Public Class frmSrv
 
     Private Sub btnStartSrv_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnStartSrv.Click
         If IsRunning() Then
+            If rtcWindow IsNot Nothing Then
+                PauseDriving()
+                Return
+            End If
             StopServer()
             btnStartSrv.Text = sStrings(gStringInt, 26)
             lblCntState.Text = sStrings(gStringInt, 17)
@@ -959,7 +963,8 @@ Public Class frmSrv
         mConnectMode = If(tacLinkMethod.SelectedTab Is TabPage2, 1, 0)
         mFlag_TCP = optTCP.Checked
         If mConnectMode = 1 AndAlso optWebRTC.Checked Then
-            OpenRtc()
+            If rtcWindow Is Nothing Then OpenRtc()
+            If rtcWindow IsNot Nothing Then StartDriving()
             Return
         End If
         Try
@@ -1007,7 +1012,13 @@ Public Class frmSrv
     End Sub
 
     Private Sub NetworkTabChanged(sender As Object, e As EventArgs) Handles tacLinkMethod.SelectedIndexChanged
-        If Not IsRunning() Then mConnectMode = If(tacLinkMethod.SelectedIndex = 1, 1, 0)
+        If IsRunning() Then Return
+        mConnectMode = If(tacLinkMethod.SelectedIndex = 1, 1, 0)
+        If mConnectMode <> 1 Then
+            CloseRtc()
+        ElseIf optWebRTC IsNot Nothing AndAlso optWebRTC.Checked Then
+            OpenRtc()
+        End If
     End Sub
 
     Private Sub WifiProtocolChanged(sender As Object, e As EventArgs) Handles optWebRTC.CheckedChanged
@@ -1015,6 +1026,7 @@ Public Class frmSrv
         tboxIP.Visible = Not pairing
         btnIP.Visible = Not pairing
         lblNetMode.Visible = pairing
+        If Not pairing AndAlso Not IsRunning() Then CloseRtc()
     End Sub
 
     Private Sub Form_FormClosing(ByVal sender As System.Object, ByVal e As System.Windows.Forms.FormClosingEventArgs) Handles MyBase.FormClosing

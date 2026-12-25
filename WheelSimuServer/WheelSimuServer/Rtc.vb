@@ -16,6 +16,7 @@ Partial Public Class frmSrv
                 For Each addr In System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName())
                     If LanPairing.PrivateV4(addr) Then choices.Add(addr.ToString())
                 Next
+                core.PostWebMessageAsString(If(IsRunning(), "lan:run", "lan:pause"))
                 core.PostWebMessageAsString("lan:ips:" & String.Join(",", choices))
             ElseIf msg.StartsWith("lan:ip:") Then
                 Dim addr = System.Net.IPAddress.Parse(msg.Substring(7))
@@ -39,7 +40,7 @@ Partial Public Class frmSrv
                     core.PostWebMessageAsString("lan:rotated")
                 ElseIf msg = "lan:export" Then
                     Using picker As New SaveFileDialog With {.FileName = "WheelSimu-" & lan.Address & ".cer", .Filter = "Certificate (*.cer)|*.cer"}
-                        If picker.ShowDialog(rtcWindow) = DialogResult.OK Then lan.ExportCertificate(picker.FileName)
+                        If picker.ShowDialog(Me) = DialogResult.OK Then lan.ExportCertificate(picker.FileName)
                     End Using
                 End If
             End If
@@ -48,7 +49,29 @@ Partial Public Class frmSrv
         End Try
     End Sub
 
-    Private rtcWindow As Form
+    Private rtcWindow As Panel
+    Private rtcToggle As Button
+    Private compactWidth As Integer
+
+    Private Sub DisplayPairing(expand As Boolean)
+        If rtcWindow Is Nothing Then Return
+        SuspendLayout()
+        Try
+            If expand AndAlso rtcBrowser IsNot Nothing AndAlso rtcBrowser.CoreWebView2 IsNot Nothing Then rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:display")
+            If Not expand AndAlso rtcBrowser IsNot Nothing AndAlso rtcBrowser.CoreWebView2 IsNot Nothing Then
+                rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:hide")
+            End If
+            rtcWindow.Visible = expand
+            ClientSize = New Drawing.Size(compactWidth * If(expand, 2, 1), ClientSize.Height)
+            If expand Then
+                Dim area = Screen.FromControl(Me).WorkingArea
+                If Right > area.Right Then Left = Math.Max(area.Left, area.Right - Width)
+            End If
+            rtcToggle.Text = If(expand, "收起配对面板  ›", "打开配对面板  ›")
+        Finally
+            ResumeLayout(True)
+        End Try
+    End Sub
     Private rtcBrowser As WebView2
     Private rtcWatch As System.Threading.Timer
     Private ReadOnly rtcLock As New Object()
@@ -57,20 +80,46 @@ Partial Public Class frmSrv
     Private rtcLast As Long
     Private rtcEnded As Boolean
 
+    Private Sub SelectPairing(sender As Object, e As EventArgs) Handles optWebRTC.Click
+        If optWebRTC.Checked Then OpenRtc()
+    End Sub
+
+    Private Sub StartDriving()
+        InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
+        SingleX = InitSingleX
+        ShakeRange = 0
+        ResetPreviewControls()
+        tacLinkMethod.Enabled = False
+        Volatile.Write(serverRunning, True)
+        btnStartSrv.Text = sStrings(gStringInt, 32)
+        lblCntState.Text = "WebRTC"
+        If rtcBrowser.CoreWebView2 IsNot Nothing Then rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:run")
+    End Sub
+
+    Private Sub PauseDriving()
+        Volatile.Write(serverRunning, False)
+        SyncLock rtcLock
+            rtcEnded = True
+            rtcLast = 0
+            ResetPreviewControls()
+        End SyncLock
+        tacLinkMethod.Enabled = True
+        btnStartSrv.Text = sStrings(gStringInt, 26)
+        lblCntState.Text = "WebRTC"
+        If rtcBrowser.CoreWebView2 IsNot Nothing Then rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:pause")
+    End Sub
+
     Private Async Sub OpenRtc()
         If rtcWindow IsNot Nothing Then
-            rtcWindow.Activate()
+            DisplayPairing(True)
             Return
         End If
         If IsRunning() OrElse (mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive) Then
             MessageBox.Show("请先停止当前服务。Stop the current server first.")
             Return
         End If
-        If Not driverReady Then
-            Main_ShowinListBox(sStrings(gStringInt, 9), ListBox1)
-            Return
-        End If
-        Dim dlg As New Form With {.Text = "WheelSimu · WebRTC", .ClientSize = New Drawing.Size(570, 660), .StartPosition = FormStartPosition.CenterParent}
+        compactWidth = ClientSize.Width
+        Dim dlg As New Panel With {.Name = "pairPanel", .Left = compactWidth, .Top = 0, .Width = compactWidth, .Height = ClientSize.Height, .BackColor = Drawing.SystemColors.Control}
         Dim notice As New Label With {.Dock = DockStyle.Fill, .TextAlign = Drawing.ContentAlignment.MiddleCenter, .Text = "正在启动 WebRTC 配对…", .Padding = New Padding(18), .BackColor = Drawing.Color.FromArgb(16, 29, 42), .ForeColor = Drawing.Color.White}
         Dim startup As New System.Windows.Forms.Timer With {.Interval = 15000}
         Dim ready As Boolean = False
@@ -78,7 +127,7 @@ Partial Public Class frmSrv
             Sub(detail)
                 If rtcWindow IsNot dlg OrElse dlg.IsDisposed Then Return
                 startup.Stop()
-                notice.Text = "WebRTC 配对界面未能启动" & vbCrLf & detail & vbCrLf & vbCrLf & "请关闭此窗口后重新开始。如果仍失败，请检查 Microsoft Edge WebView2 Runtime。"
+                notice.Text = "WebRTC 配对界面未能启动" & vbCrLf & detail & vbCrLf & vbCrLf & "请切换到 UDP 再重新点 WebRTC。如果仍失败，请检查 Microsoft Edge WebView2 Runtime。"
                 notice.Visible = True
                 notice.BringToFront()
                 lblCntState.Text = "WebRTC !"
@@ -86,24 +135,19 @@ Partial Public Class frmSrv
         AddHandler startup.Tick, Sub() report("加载超时 · " & notice.Text)
         AddHandler dlg.Disposed, Sub() startup.Dispose()
         Try
-            InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
-            SingleX = InitSingleX
-            ShakeRange = 0
-            ResetPreviewControls()
             rtcWindow = dlg
             Dim view As New WebView2 With {.Dock = DockStyle.Fill}
             rtcBrowser = view
             dlg.Controls.Add(view)
             dlg.Controls.Add(notice)
             notice.BringToFront()
-            AddHandler dlg.FormClosed, Sub()
-                                           If rtcWindow Is dlg Then StopServer()
-                                       End Sub
-            tacLinkMethod.Enabled = False
-            Volatile.Write(serverRunning, True)
-            btnStartSrv.Text = sStrings(gStringInt, 32)
+            Controls.Add(dlg)
+            rtcToggle = New Button With {.Name = "togglePairing", .Location = PointToClient(lblNetMode.PointToScreen(Drawing.Point.Empty)), .Size = lblNetMode.Size}
+            AddHandler rtcToggle.Click, Sub() DisplayPairing(Not dlg.Visible)
+            Controls.Add(rtcToggle)
+            rtcToggle.BringToFront()
             lblCntState.Text = "WebRTC"
-            dlg.Show(Me)
+            DisplayPairing(True)
             startup.Start()
             Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WheelSimu", "WebRTC")
             Dim env = Await CoreWebView2Environment.CreateAsync(Nothing, folder)
@@ -158,7 +202,7 @@ Partial Public Class frmSrv
             notice.Text = "正在加载本机配对页面…"
             core.Navigate(page)
         Catch ex As Exception
-            If rtcWindow Is dlg AndAlso dlg.Visible Then
+            If rtcWindow Is dlg AndAlso dlg.Parent IsNot Nothing Then
                 report(ex.Message)
             ElseIf rtcWindow Is dlg Then
                 StopServer()
@@ -184,7 +228,10 @@ Partial Public Class frmSrv
             rtcSerial = 0
             rtcEnded = True
         End SyncLock
-        If Not win.IsDisposed AndAlso win.Visible Then win.Close()
+        If Not win.IsDisposed Then win.Dispose()
+        If rtcToggle IsNot Nothing Then rtcToggle.Dispose()
+        rtcToggle = Nothing
+        If compactWidth > 0 Then ClientSize = New Drawing.Size(compactWidth, ClientSize.Height)
         btnStartSrv.Text = sStrings(gStringInt, 26)
         lblCntState.Text = sStrings(gStringInt, 17)
     End Sub
@@ -206,21 +253,26 @@ Partial Public Class frmSrv
 
     Private Sub HandleRtc(msg As String)
         If msg IsNot Nothing AndAlso msg.StartsWith("lan:", StringComparison.Ordinal) Then
+            If msg = "lan:collapse" Then
+                DisplayPairing(False)
+                Return
+            End If
             PairCommand(msg)
             Return
         End If
         SyncLock rtcLock
-            If Not IsRunning() OrElse rtcBrowser Is Nothing Then Return
+            If rtcBrowser Is Nothing Then Return
             Dim core = rtcBrowser.CoreWebView2
             If msg = "reset" OrElse msg = "lost" Then
                 rtcSession = 0
                 rtcSerial = 0
                 rtcLast = 0
                 rtcEnded = True
-                ResetPreviewControls()
+                If IsRunning() Then ResetPreviewControls()
                 lblCntState.Text = "WebRTC"
                 Return
             End If
+            If Not IsRunning() Then Return
             If msg Is Nothing OrElse msg.Length > MaxFrame + 32 OrElse Not msg.StartsWith("frame:", StringComparison.Ordinal) Then Return
             Dim parts = msg.Substring(6).Split(New Char() {":"c}, 3)
             Dim sid, serial As Long
