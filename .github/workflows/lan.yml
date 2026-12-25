@@ -34,3 +34,14 @@ jobs:
         run: |
           & "$env:windir\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File smoke.ps1
           exit $LASTEXITCODE
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd webtest
+          python -c "from pathlib import Path; d=Path('../WheelSimuServer/WheelSimuServer');Path('receiver.html').write_text((d/'receiver.html').read_text().replace('/* QR_LIBRARY */',(d/'qrcode.js').read_text()))"
+          python -m venv env
+          env/bin/pip install playwright==1.52.0
+          env/bin/python check.py
