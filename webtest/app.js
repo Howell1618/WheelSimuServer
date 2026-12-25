@@ -804,10 +804,31 @@ class Game {
     })
   }
 
-  connect() {
+  async connect() {
     if (this.session) return this.disconnect()
-    if (!this.steering || !this.steering.fresh(Date.now())) return
-    if (!this.api.paired()) return this.api.pair()
+    if (this.connectAttempt) return
+    const attempt = this.connectAttempt = {}
+    const valid = () => this.active && this.page === 'drive' && this.connectAttempt === attempt
+    this.status = ['正在连接电脑…', 'Connecting to PC…']
+    try {
+      if (!await this.api.ensurePC(valid) || !valid()) {
+        if (valid()) this.status = null
+        return
+      }
+    } catch (err) {
+      if (valid()) {
+        this.status = [err.message, err.message]
+        this.toast(err.message)
+      }
+      return
+    } finally {
+      if (this.connectAttempt === attempt) this.connectAttempt = null
+    }
+    if (!this.steering || !this.steering.fresh(Date.now())) {
+      this.status = ['请检查方向传感器权限', 'Check orientation permission']
+      this.toast(this.tr(...this.status))
+      return
+    }
     const endpoint = { transport: 'WebRTC' }
 
     if (!this.steering.ready(Date.now())) {
@@ -839,6 +860,7 @@ class Game {
   }
 
   disconnect() {
+    this.connectAttempt = null
     const session = this.session
     this.session = null
     this.connected = false
@@ -1205,7 +1227,7 @@ class Game {
   }
 
   connectionSettings(y) {
-    this.label(this.api.paired() ? this.tr('WebRTC · 已配对', 'WebRTC · Paired') : this.tr('WebRTC · 未配对', 'WebRTC · Not paired'), 22, y + 15, 16)
+    this.label(this.api.paired() ? this.tr('WebRTC · 已配对', 'WebRTC · Paired') : this.tr('WebRTC · 未连接', 'WebRTC · Offline'), 22, y + 15, 16)
     this.button(this.tr('配对电脑', 'Pair PC'), 520, y, 214, 32, () => this.api.pair())
   }
 
@@ -1317,7 +1339,7 @@ class Game {
       slow ? [sensorName[0] + '回调偏慢', sensorName[1] + ' callbacks are slow'] :
       sensors && sensors.channels[0].state === 'FALLBACK' ?
         [sensorName[0] + '已恢复，检查实测频率', sensorName[1] + ' recovered. Check actual rate'] :
-      this.status || (usable ? (this.api.paired() ? ['已配对，请点连接', 'Paired · tap Connect'] : ['请配对电脑', 'Pair your PC']) :
+      this.status || (usable ? (this.api.paired() ? ['已配对，请点连接', 'Paired · tap Connect'] : ['点连接以连接电脑', 'Tap Connect']) :
         ['请立起手机', 'Hold the phone upright'])
     const metrics = this.session ? this.session.ledger.snapshot(now) :
       { txHz: 0, ackHz: 0, rtt: null, expired: 0, skipped: 0, inFlight: 0 }
@@ -1325,7 +1347,7 @@ class Game {
     const hz = steering && steering.last !== null && now - steering.last <= 500 ? Math.round(steering.sampleHz) : 0
     const errorDetail = shutdown ? shutdown.error : sensors && sensors.channels.map(channel => channel.error).filter(Boolean).join(' / ')
     if (this.options.showEndpointStatus) {
-      const endpoint = this.api.paired() ? this.tr('WebRTC · 已配对', 'WebRTC · Paired') : this.tr('WebRTC · 未配对', 'WebRTC · Not paired')
+      const endpoint = this.api.paired() ? this.tr('WebRTC · 已配对', 'WebRTC · Paired') : this.tr('WebRTC · 未连接', 'WebRTC · Offline')
 
       this.clippedLabel(endpoint, 145, 26, 12, 187, COLORS.text)
       const channelState = sensors ? sensors.channels.map(channel =>

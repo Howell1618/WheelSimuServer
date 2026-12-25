@@ -111,8 +111,40 @@ function remoteCode(value, type) {
     } catch (_) { throw Error('未连通 HTTPS · ' + device.ip + ':5053。请核对电脑 IP、iPhone 证书完全信任、局域网权限和防火墙。') }
     finally { clearTimeout(timer) }
   }
+  let recentIP = ''
+  try { recentIP = localStorage.getItem('wheel-last-pc') || '' } catch (_) {}
+  async function ensurePC(valid) {
+    if (!paired() && !busy && !peer) {
+      const entries = new Map()
+      let failed = false
+      try {
+        for (const d of await devices('getAll')) if (privateIP(d.ip)) entries.set(d.ip,d)
+      } catch (_) { failed = true }
+      memory.forEach((d,ip)=>entries.set(ip,d))
+      if (!valid()) return false
+      const chosen = entries.get(recentIP) || (entries.size === 1 && entries.values().next().value)
+      if (!chosen) {
+        if (failed) throw Error('读取已保存电脑失败，请在设置中检查配对。')
+        hint.textContent = entries.size ? '请选择要连接的电脑。' : '尚未保存电脑，请先扫描电脑二维码。'
+        pair()
+        return false
+      }
+      await linkPC(chosen)
+    }
+    const until = Date.now()+19000
+    while (valid() && !paired() && (busy || peer) && Date.now()<until) {
+      await new Promise(resolve=>setTimeout(resolve,80))
+    }
+    if (!valid()) return false
+    if (!paired()) throw Error(hint.textContent || '电脑未连接，请检查电脑端 WebRTC。')
+    for(let i=0; i<8 && driveReady===null && valid(); i++) await new Promise(resolve=>setTimeout(resolve,50))
+    if (driveReady===false) throw Error('手机已配对，请先在电脑主窗口点「开始」，再点连接。')
+    return valid() && paired()
+  }
   async function linkPC(device) {
     if (busy || peer) return
+    recentIP = device.ip
+    try { localStorage.setItem('wheel-last-pc',recentIP) } catch (_) {}
     busy = true
     updatePairing()
     saved.textContent = (memory.has(device.ip) ? '仅本次记住 · ' : '已保存 · ') + device.ip
@@ -287,7 +319,7 @@ function remoteCode(value, type) {
     catch (_) { reply.focus(); reply.select(); hint.textContent = '请手动复制已选中的文本。' }
   }
   function openRTC(receive, fail) {
-    if (driveReady === false) {report('已配对，请先在电脑端点击「开始」'); pair(); throw Error('PC paused')}
+    if (driveReady === false) throw Error('PC paused')
     if (!paired() || active) throw Error('WebRTC not ready')
     const s = active = { prefix: (++counter) + ':', receive, fail }
     let serial = 0
@@ -394,7 +426,7 @@ function remoteCode(value, type) {
       unpair('')
       document.getElementById('exit-screen').hidden = false
     },
-    pair, paired, openRTC,
+    pair, paired, openRTC, ensurePC,
     onTouchStart: fn => listeners.start.push(fn), onTouchMove: fn => listeners.move.push(fn),
     onTouchEnd: fn => listeners.end.push(fn), onTouchCancel: fn => listeners.cancel.push(fn),
     onHide: fn => listeners.hide.push(fn), onShow: fn => listeners.show.push(fn),
