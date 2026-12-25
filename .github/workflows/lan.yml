@@ -1,0 +1,36 @@
+name: WebRTC LAN smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/lan-18]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [net472]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - uses: actions/setup-dotnet@v4
+        if: matrix.target != 'net472'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Framework compatibility target
+        if: matrix.target == 'net472'
+        shell: pwsh
+        run: |
+          nuget restore WheelSimuServer/WheelSimuServer/packages.config -PackagesDirectory WheelSimuServer/packages -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild WheelSimuServer/WheelSimuServer/WheelSimuServer.vbproj /p:Configuration=Release /p:Platform=x86 /p:SignManifests=false /p:GenerateManifests=false /p:OutputPath=bin/ci/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item WheelSimuServer/WheelSimuServer/vJoyInterface.dll WheelSimuServer/WheelSimuServer/bin/ci/ -Force
+      - name: Test local certificate and pairing listener
+        shell: pwsh
+        run: |
+          & "$env:windir\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File smoke.ps1
+          exit $LASTEXITCODE
