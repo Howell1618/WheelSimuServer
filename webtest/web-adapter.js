@@ -263,7 +263,7 @@ function remoteCode(value, type) {
     const video = el('camera')
     try {
       hint.textContent = '请允许相机访问，并对准电脑的配对二维码。'
-      const cam = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+      const cam = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})
       if (round !== scanRound || peer || !dialog.open) {cam.getTracks().forEach(t=>t.stop());return}
       stream = cam
       video.srcObject = cam
@@ -271,10 +271,11 @@ function remoteCode(value, type) {
       el('scan').textContent = '停止扫描'
       await video.play()
       const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d',{willReadFrequently:true})
+      let frame=0
       while (stream && round === scanRound) {
         const side = Math.min(video.videoWidth, video.videoHeight)
         if (side > 0) {
-          const dim = canvas.width = canvas.height = Math.min(side,960)
+          const dim = canvas.width = canvas.height = [Math.min(side,960),720,625,845,605,750][frame++%6]
           ctx.drawImage(video,(video.videoWidth-side)/2,(video.videoHeight-side)/2,side,side,0,0,dim,dim)
           const decoded = jsQR(ctx.getImageData(0,0,dim,dim).data,dim,dim,{inversionAttempts:'dontInvert'})
           if (decoded) {
