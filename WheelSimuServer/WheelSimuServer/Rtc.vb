@@ -7,6 +7,47 @@ Imports Microsoft.Web.WebView2.Core
 Imports Microsoft.Web.WebView2.WinForms
 
 Partial Public Class frmSrv
+    Private lan As LanPairing
+    Private Sub PairCommand(msg As String)
+        Dim core = rtcBrowser.CoreWebView2
+        Try
+            If msg = "lan:init" Then
+                Dim choices As New System.Collections.Generic.List(Of String)
+                For Each addr In System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName())
+                    If LanPairing.PrivateV4(addr) Then choices.Add(addr.ToString())
+                Next
+                core.PostWebMessageAsString("lan:ips:" & String.Join(",", choices))
+            ElseIf msg.StartsWith("lan:ip:") Then
+                Dim addr = System.Net.IPAddress.Parse(msg.Substring(7))
+                If lan IsNot Nothing Then lan.Dispose()
+                lan = Nothing
+                Dim instance As LanPairing = Nothing
+                instance = New LanPairing(addr, Sub(value)
+                                                    PostUi(Sub()
+                                                               If lan Is instance AndAlso rtcBrowser IsNot Nothing Then core.PostWebMessageAsString("lan:answer:" & value)
+                                                           End Sub)
+                                                End Sub)
+                lan = instance
+                core.PostWebMessageAsString("lan:cert:" & lan.CertificateInfo())
+            ElseIf lan IsNot Nothing Then
+                If msg.StartsWith("lan:offer:") Then
+                    lan.Publish(msg.Substring(10))
+                ElseIf msg = "lan:show" Then
+                    core.PostWebMessageAsString("lan:qr:" & lan.PairCode())
+                ElseIf msg = "lan:rotate" Then
+                    lan.Rotate()
+                    core.PostWebMessageAsString("lan:rotated")
+                ElseIf msg = "lan:export" Then
+                    Using picker As New SaveFileDialog With {.FileName = "WheelSimu-" & lan.Address & ".cer", .Filter = "Certificate (*.cer)|*.cer"}
+                        If picker.ShowDialog(rtcWindow) = DialogResult.OK Then lan.ExportCertificate(picker.FileName)
+                    End Using
+                End If
+            End If
+        Catch ex As Exception
+            core.PostWebMessageAsString("lan:error:" & ex.Message)
+        End Try
+    End Sub
+
     Private rtcWindow As Form
     Private rtcBrowser As WebView2
     Private rtcWatch As System.Threading.Timer
@@ -29,7 +70,7 @@ Partial Public Class frmSrv
             Main_ShowinListBox(sStrings(gStringInt, 9), ListBox1)
             Return
         End If
-        Dim dlg As New Form With {.Text = "WheelSimu · WebRTC", .ClientSize = New Drawing.Size(540, 540), .StartPosition = FormStartPosition.CenterParent}
+        Dim dlg As New Form With {.Text = "WheelSimu · WebRTC", .ClientSize = New Drawing.Size(570, 660), .StartPosition = FormStartPosition.CenterParent}
         Try
             InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
             SingleX = InitSingleX
@@ -71,8 +112,8 @@ Partial Public Class frmSrv
                                                     End Try
                                                 End Sub
             rtcWatch = New System.Threading.Timer(AddressOf CheckRtc, Nothing, 50, 50)
-            Using reader As New StreamReader(GetType(frmSrv).Assembly.GetManifestResourceStream("WheelSimu.Rtc.html"))
-                core.NavigateToString(reader.ReadToEnd())
+            Using reader As New StreamReader(GetType(frmSrv).Assembly.GetManifestResourceStream("WheelSimu.Rtc.html")), qrSource As New StreamReader(GetType(frmSrv).Assembly.GetManifestResourceStream("WheelSimu.QR.js"))
+                core.NavigateToString(reader.ReadToEnd().Replace("/* QR_LIBRARY */", qrSource.ReadToEnd()))
             End Using
         Catch ex As Exception
             If rtcWindow Is dlg Then StopServer()
@@ -84,6 +125,8 @@ Partial Public Class frmSrv
     Private Sub CloseRtc()
         Dim win = rtcWindow
         If win Is Nothing Then Return
+        If lan IsNot Nothing Then lan.Dispose()
+        lan = Nothing
         rtcWindow = Nothing
         rtcBrowser = Nothing
         If rtcWatch IsNot Nothing Then rtcWatch.Dispose()
@@ -115,6 +158,10 @@ Partial Public Class frmSrv
     End Sub
 
     Private Sub HandleRtc(msg As String)
+        If msg IsNot Nothing AndAlso msg.StartsWith("lan:", StringComparison.Ordinal) Then
+            PairCommand(msg)
+            Return
+        End If
         SyncLock rtcLock
             If Not IsRunning() OrElse rtcBrowser Is Nothing Then Return
             Dim core = rtcBrowser.CoreWebView2

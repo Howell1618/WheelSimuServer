@@ -1,13 +1,21 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<style>body{background:#101d2a;color:#edf6ff;font:15px/1.5 "Segoe UI",sans-serif;margin:22px}textarea{background:#203448;color:white;width:100%;height:65px;padding:8px;box-sizing:border-box;border:1px solid #507185;border-radius:6px;resize:none}button{background:#67dbb0;color:#102122;font-size:15px;border:0;border-radius:7px;padding:8px 14px;margin:6px 8px 0 0}button:disabled{opacity:.45}p{color:#bccee0}#status{color:#72e4bc}</style>
+<style>body{background:#101d2a;color:#edf6ff;font:15px/1.5 "Segoe UI",sans-serif;margin:16px}textarea{background:#203448;color:white;width:100%;height:65px;padding:8px;box-sizing:border-box;border:1px solid #507185;border-radius:6px;resize:none}button{background:#67dbb0;color:#102122;font-size:15px;border:0;border-radius:7px;padding:8px 14px;margin:6px 8px 0 0}button:disabled{opacity:.45}p{color:#bccee0}#status{color:#72e4bc}#qr{margin:8px auto;display:block;max-width:80%;image-rendering:pixelated}#qr[hidden]{display:none}h2,p{margin:8px 0}summary{cursor:pointer;color:#88d8fa}details{margin:10px 0}select{font-size:16px;padding:4px}#cert{overflow-wrap:anywhere;font:12px monospace}#note{color:#ffcd84}</style>
 <h2>WheelSimu · WebRTC</h2>
-<p>电脑与 iPhone 连接同一局域网。请通过私聊传递配对文本，勿公开。驾驶时保留此窗口。</p>
+<p id="status" role="status">等待手机连接</p>
+<label>本机局域网 IP　<select id="ips"></select></label>
+<p id="note"></p>
+<button id="show">显示配对二维码</button><button id="export">导出证书</button><button id="reset">刷新连接</button>
+<canvas id="qr" hidden></canvas>
+<p>首次使用请核对并信任本机证书，再用盘魔「WebRTC 配对」扫码。已绑定手机点「连接」即可。请勿分享二维码。</p>
+<details><summary>证书与设备管理</summary><p id="cert"></p><p>仅导出公有证书。更换 IP 或证书到期后需重新信任。重置密钥会解除所有手机的绑定。</p><button id="rotate">重置配对密钥</button></details>
+<details id="manual"><summary>备用 · 手动交换文本</summary>
 <label>1　把电脑文本发给手机，在盘魔中点「WebRTC 配对」<textarea id="offer" spellcheck="false" readonly></textarea></label>
 <button id="copy" disabled>复制电脑文本</button>
 <p><label>2　粘贴手机生成的回复<textarea id="answer" spellcheck="false" placeholder="WS2.…"></textarea></label></p>
-<button id="accept" disabled>完成配对</button><button id="reset">重新配对</button>
-<p id="status" role="status"></p>
+<button id="accept" disabled>完成配对</button></details>
 <script>
+/* QR_LIBRARY */
+
 const makePeer = () => new RTCPeerConnection({ iceServers: [] })
 async function localCode(pc, description) {
   await pc.setLocalDescription(description)
@@ -32,6 +40,7 @@ const tell = msg => chrome.webview.postMessage(msg)
 const statusText = t => { el('status').textContent = t }
 let peer, data
 async function start() {
+  tell('lan:offer:')
   tell('reset')
   if (peer) peer.close()
   el('offer').value = el('answer').value = ''
@@ -43,6 +52,8 @@ async function start() {
     if (peer !== pc) return
     el('offer').value = el('answer').value = ''
     el('copy').disabled = true
+    tell('lan:offer:')
+    hideQR()
     statusText('已配对 · 在手机驾驶界面点连接')
   }
   const lost = () => {
@@ -50,7 +61,8 @@ async function start() {
     peer = null
     pc.close()
     tell('lost')
-    statusText('连接已断开，请重新配对')
+    statusText('已断开 · 等待重连')
+    setTimeout(() => { if (!peer) start() }, 500)
   }
   ch.onclose = ch.onerror = lost
   pc.oniceconnectionstatechange = () => {
@@ -65,10 +77,12 @@ async function start() {
     if (pc !== peer) return
     el('offer').value = value
     el('copy').disabled = el('accept').disabled = false
-    statusText('等待手机回复')
+    tell('lan:offer:' + value)
+    statusText('就绪 · 等待手机连接')
   } catch(e) { if (pc === peer) statusText(e.message) }
 }
 chrome.webview.addEventListener('message', e => {
+  if (e.data.startsWith('lan:')) { lanEvent(e.data); return }
   if (e.data === 'active') statusText('已连接 · 正在接收驾驶数据')
   else if (e.data === 'neutral') statusText('输入已回中 · 等待手机重新连接')
   else if (data && data.readyState === 'open' && data.bufferedAmount < 4096) data.send(e.data)
@@ -77,11 +91,63 @@ el('copy').onclick = () => { el('offer').select(); if (document.execCommand('cop
 el('accept').onclick = async () => {
   const pc = peer
   try {
+    tell('lan:offer:')
     await pc.setRemoteDescription(remoteCode(el('answer').value,'answer'))
     el('accept').disabled = true
     if (data.readyState !== 'open') statusText('正在建立直连… 若未成功请检查防火墙及局域网权限')
-  } catch(e) { statusText('手机回复无效，请检查配对文本或重新配对') }
+  } catch(e) { statusText('手机回复无效，请刷新连接'); if(pc===peer)tell('lan:offer:'+el('offer').value) }
 }
-el('reset').onclick = start
+let qrTimer
+function hideQR() {
+  clearTimeout(qrTimer)
+  el('qr').hidden = true
+  el('qr').width = 0
+  el('show').textContent = '显示配对二维码'
+}
+function useIP() {
+  hideQR()
+  el('cert').textContent = ''
+  if (el('ips').value) tell('lan:ip:' + el('ips').value)
+  else el('note').textContent = '未找到私有 IPv4 地址，请使用手动配对'
+}
+function lanEvent(msg) {
+  if (msg.startsWith('lan:ips:')) {
+    const ips = msg.slice(8).split(',').filter(Boolean)
+    for (const ip of ips) el('ips').add(new Option(ip,ip))
+    useIP()
+  } else if (msg.startsWith('lan:cert:')) {
+    const [date,hash] = msg.slice(9).split('|')
+    el('cert').textContent = '证书有效至 ' + date + ' · 根证书 SHA-256  ' + hash
+    el('note').textContent = '局域网配对已开启 · HTTPS 5053'
+    if (!el('offer').disabled && el('offer').value && !el('accept').disabled) tell('lan:offer:' + el('offer').value)
+  } else if (msg.startsWith('lan:qr:')) {
+    hideQR()
+    const code = qrcode(0,'M')
+    code.addData(msg.slice(7))
+    code.make()
+    const canvas = el('qr'), n = code.getModuleCount(), size = 5
+    canvas.width = canvas.height = (n+8)*size
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.fillStyle='black'
+    for (let i=0;i<n;i++) for(let j=0;j<n;j++) if(code.isDark(i,j))ctx.fillRect((j+4)*size,(i+4)*size,size,size)
+    canvas.hidden=false
+    el('show').textContent='隐藏二维码'
+    qrTimer=setTimeout(hideQR,60000)
+  } else if (msg.startsWith('lan:answer:')) {
+    el('answer').value = msg.slice(11)
+    el('accept').click()
+  } else if (msg === 'lan:rotated') {
+    hideQR()
+    start()
+    el('note').textContent='所有旧绑定已失效，请重新扫码'
+  } else if (msg.startsWith('lan:error:')) el('note').textContent='局域网配对不可用 · '+msg.slice(10)
+}
+el('ips').onchange=useIP
+el('show').onclick=()=>el('qr').hidden?tell('lan:show'):hideQR()
+el('export').onclick=()=>tell('lan:export')
+el('rotate').onclick=()=>{if(confirm('解除所有已绑定手机并断开当前连接？'))tell('lan:rotate')}
+el('reset').onclick=()=>start()
+tell('lan:init')
 start()
 </script></html>

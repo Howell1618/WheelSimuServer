@@ -19,6 +19,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Rtc.vb" />
+    <Compile Include="LanPairing.vb" />
+    <EmbeddedResource Include="qrcode.js"><LogicalName>WheelSimu.QR.js</LogicalName></EmbeddedResource>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <EmbeddedResource Include="receiver.html"><LogicalName>WheelSimu.Rtc.html</LogicalName></EmbeddedResource>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <Compile Include="frmSrv.vb;frmSrv.Designer.vb;sString.vb;CommonCode.vb;Initial.vb;vJoyInterface.vb;My Project\*.Designer.vb;My Project\AssemblyInfo.vb" />
