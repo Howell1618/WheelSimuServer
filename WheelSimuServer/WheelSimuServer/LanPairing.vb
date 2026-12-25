@@ -134,7 +134,7 @@ Public NotInheritable Class LanPairing
 
     Public Function PairCode() As String
         SyncLock gate
-            Return "WHEEL1|" & Address & "|" & HexText(secret)
+            Return "WHEEL2|" & Address & "|" & HexText(secret) & "|" & Convert.ToBase64String(rootBytes)
         End SyncLock
     End Function
 
