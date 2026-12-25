@@ -71,6 +71,20 @@ Partial Public Class frmSrv
             Return
         End If
         Dim dlg As New Form With {.Text = "WheelSimu · WebRTC", .ClientSize = New Drawing.Size(570, 660), .StartPosition = FormStartPosition.CenterParent}
+        Dim notice As New Label With {.Dock = DockStyle.Fill, .TextAlign = Drawing.ContentAlignment.MiddleCenter, .Text = "正在启动 WebRTC 配对…", .Padding = New Padding(18), .BackColor = Drawing.Color.FromArgb(16, 29, 42), .ForeColor = Drawing.Color.White}
+        Dim startup As New System.Windows.Forms.Timer With {.Interval = 15000}
+        Dim ready As Boolean = False
+        Dim report As Action(Of String) =
+            Sub(detail)
+                If rtcWindow IsNot dlg OrElse dlg.IsDisposed Then Return
+                startup.Stop()
+                notice.Text = "WebRTC 配对界面未能启动" & vbCrLf & detail & vbCrLf & vbCrLf & "请关闭此窗口后重新开始。如果仍失败，请检查 Microsoft Edge WebView2 Runtime。"
+                notice.Visible = True
+                notice.BringToFront()
+                lblCntState.Text = "WebRTC !"
+            End Sub
+        AddHandler startup.Tick, Sub() report("加载超时 · " & notice.Text)
+        AddHandler dlg.Disposed, Sub() startup.Dispose()
         Try
             InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
             SingleX = InitSingleX
@@ -80,6 +94,8 @@ Partial Public Class frmSrv
             Dim view As New WebView2 With {.Dock = DockStyle.Fill}
             rtcBrowser = view
             dlg.Controls.Add(view)
+            dlg.Controls.Add(notice)
+            notice.BringToFront()
             AddHandler dlg.FormClosed, Sub()
                                            If rtcWindow Is dlg Then StopServer()
                                        End Sub
@@ -88,37 +104,68 @@ Partial Public Class frmSrv
             btnStartSrv.Text = sStrings(gStringInt, 32)
             lblCntState.Text = "WebRTC"
             dlg.Show(Me)
+            startup.Start()
             Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WheelSimu", "WebRTC")
             Dim env = Await CoreWebView2Environment.CreateAsync(Nothing, folder)
             If rtcWindow IsNot dlg Then Return
+            notice.Text = "正在初始化 WebView2…"
             Await view.EnsureCoreWebView2Async(env)
             If rtcWindow IsNot dlg Then Return
             Dim core = view.CoreWebView2
             core.Settings.AreDevToolsEnabled = False
             core.Settings.AreDefaultContextMenusEnabled = False
             core.Settings.AreBrowserAcceleratorKeysEnabled = False
-            AddHandler core.NavigationStarting, Sub(o, args) args.Cancel = args.Uri <> "about:blank"
+            Const page As String = "https://pair.wheelsimu.invalid/index.html"
+            Dim html As Byte()
+            Using reader As New StreamReader(GetType(frmSrv).Assembly.GetManifestResourceStream("WheelSimu.Rtc.html")), qrSource As New StreamReader(GetType(frmSrv).Assembly.GetManifestResourceStream("WheelSimu.QR.js"))
+                html = System.Text.Encoding.UTF8.GetBytes(reader.ReadToEnd().Replace("/* QR_LIBRARY */", qrSource.ReadToEnd()))
+            End Using
+            core.AddWebResourceRequestedFilter("https://pair.wheelsimu.invalid/*", CoreWebView2WebResourceContext.All)
+            AddHandler core.WebResourceRequested,
+                Sub(o, args)
+                    If args.Request.Uri = page Then
+                        args.Response = env.CreateWebResourceResponse(New MemoryStream(html, False), 200, "OK", "Content-Type: text/html; charset=utf-8" & vbCrLf & "Cache-Control: no-store")
+                    Else
+                        args.Response = env.CreateWebResourceResponse(Nothing, 404, "Not Found", "")
+                    End If
+                End Sub
+            AddHandler core.NavigationStarting, Sub(o, args) args.Cancel = args.Uri <> page
+            AddHandler core.NavigationCompleted,
+                Sub(o, args)
+                    If Not args.IsSuccess Then report("WebView2 · " & args.WebErrorStatus.ToString())
+                End Sub
             AddHandler core.NewWindowRequested, Sub(o, args) args.Handled = True
             AddHandler core.ProcessFailed, Sub(o, args)
                                                If rtcWindow Is dlg Then StopServer()
                                            End Sub
             AddHandler core.WebMessageReceived, Sub(o, args)
-                                                    If rtcWindow IsNot dlg Then Return
+                                                    If rtcWindow IsNot dlg OrElse args.Source <> page Then Return
                                                     Try
-                                                        HandleRtc(args.TryGetWebMessageAsString())
+                                                        Dim msg = args.TryGetWebMessageAsString()
+                                                        If msg = "lan:init" Then
+                                                            ready = True
+                                                            startup.Stop()
+                                                            notice.Visible = False
+                                                            lblCntState.Text = "WebRTC"
+                                                        End If
+                                                        If ready Then HandleRtc(msg)
                                                     Catch ex As Exception
                                                         StopServer()
                                                         ShowErr(ex)
                                                     End Try
                                                 End Sub
             rtcWatch = New System.Threading.Timer(AddressOf CheckRtc, Nothing, 50, 50)
-            Using reader As New StreamReader(GetType(frmSrv).Assembly.GetManifestResourceStream("WheelSimu.Rtc.html")), qrSource As New StreamReader(GetType(frmSrv).Assembly.GetManifestResourceStream("WheelSimu.QR.js"))
-                core.NavigateToString(reader.ReadToEnd().Replace("/* QR_LIBRARY */", qrSource.ReadToEnd()))
-            End Using
+            notice.Text = "正在加载本机配对页面…"
+            core.Navigate(page)
         Catch ex As Exception
-            If rtcWindow Is dlg Then StopServer()
-            If Not dlg.IsDisposed Then dlg.Dispose()
-            If Not IsDisposed Then MessageBox.Show("WebRTC requires Microsoft Edge WebView2 Runtime. " & ex.Message)
+            If rtcWindow Is dlg AndAlso dlg.Visible Then
+                report(ex.Message)
+            ElseIf rtcWindow Is dlg Then
+                StopServer()
+                MessageBox.Show("WebRTC: " & ex.Message)
+            ElseIf Not dlg.IsDisposed Then
+                dlg.Dispose()
+            End If
         End Try
     End Sub
 
