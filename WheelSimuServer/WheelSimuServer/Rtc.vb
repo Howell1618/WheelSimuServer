@@ -16,6 +16,7 @@ Partial Public Class frmSrv
                 For Each addr In System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName())
                     If LanPairing.PrivateV4(addr) Then choices.Add(addr.ToString())
                 Next
+                core.PostWebMessageAsString(If(IsRunning(), "lan:run", "lan:pause"))
                 core.PostWebMessageAsString("lan:ips:" & String.Join(",", choices))
             ElseIf msg.StartsWith("lan:ip:") Then
                 Dim addr = System.Net.IPAddress.Parse(msg.Substring(7))
@@ -56,6 +57,7 @@ Partial Public Class frmSrv
         If rtcWindow Is Nothing Then Return
         SuspendLayout()
         Try
+            If expand AndAlso rtcBrowser IsNot Nothing AndAlso rtcBrowser.CoreWebView2 IsNot Nothing Then rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:display")
             If Not expand AndAlso rtcBrowser IsNot Nothing AndAlso rtcBrowser.CoreWebView2 IsNot Nothing Then
                 rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:hide")
             End If
@@ -78,6 +80,35 @@ Partial Public Class frmSrv
     Private rtcLast As Long
     Private rtcEnded As Boolean
 
+    Private Sub SelectPairing(sender As Object, e As EventArgs) Handles optWebRTC.Click
+        If optWebRTC.Checked Then OpenRtc()
+    End Sub
+
+    Private Sub StartDriving()
+        InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
+        SingleX = InitSingleX
+        ShakeRange = 0
+        ResetPreviewControls()
+        tacLinkMethod.Enabled = False
+        Volatile.Write(serverRunning, True)
+        btnStartSrv.Text = sStrings(gStringInt, 32)
+        lblCntState.Text = "WebRTC"
+        If rtcBrowser.CoreWebView2 IsNot Nothing Then rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:run")
+    End Sub
+
+    Private Sub PauseDriving()
+        Volatile.Write(serverRunning, False)
+        SyncLock rtcLock
+            rtcEnded = True
+            rtcLast = 0
+            ResetPreviewControls()
+        End SyncLock
+        tacLinkMethod.Enabled = True
+        btnStartSrv.Text = sStrings(gStringInt, 26)
+        lblCntState.Text = "WebRTC"
+        If rtcBrowser.CoreWebView2 IsNot Nothing Then rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:pause")
+    End Sub
+
     Private Async Sub OpenRtc()
         If rtcWindow IsNot Nothing Then
             DisplayPairing(True)
@@ -85,10 +116,6 @@ Partial Public Class frmSrv
         End If
         If IsRunning() OrElse (mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive) Then
             MessageBox.Show("请先停止当前服务。Stop the current server first.")
-            Return
-        End If
-        If Not driverReady Then
-            Main_ShowinListBox(sStrings(gStringInt, 9), ListBox1)
             Return
         End If
         compactWidth = ClientSize.Width
@@ -100,7 +127,7 @@ Partial Public Class frmSrv
             Sub(detail)
                 If rtcWindow IsNot dlg OrElse dlg.IsDisposed Then Return
                 startup.Stop()
-                notice.Text = "WebRTC 配对界面未能启动" & vbCrLf & detail & vbCrLf & vbCrLf & "请先停止服务再重新开始。如果仍失败，请检查 Microsoft Edge WebView2 Runtime。"
+                notice.Text = "WebRTC 配对界面未能启动" & vbCrLf & detail & vbCrLf & vbCrLf & "请切换到 UDP 再重新点 WebRTC。如果仍失败，请检查 Microsoft Edge WebView2 Runtime。"
                 notice.Visible = True
                 notice.BringToFront()
                 lblCntState.Text = "WebRTC !"
@@ -108,10 +135,6 @@ Partial Public Class frmSrv
         AddHandler startup.Tick, Sub() report("加载超时 · " & notice.Text)
         AddHandler dlg.Disposed, Sub() startup.Dispose()
         Try
-            InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
-            SingleX = InitSingleX
-            ShakeRange = 0
-            ResetPreviewControls()
             rtcWindow = dlg
             Dim view As New WebView2 With {.Dock = DockStyle.Fill}
             rtcBrowser = view
@@ -123,9 +146,6 @@ Partial Public Class frmSrv
             AddHandler rtcToggle.Click, Sub() DisplayPairing(Not dlg.Visible)
             Controls.Add(rtcToggle)
             rtcToggle.BringToFront()
-            tacLinkMethod.Enabled = False
-            Volatile.Write(serverRunning, True)
-            btnStartSrv.Text = sStrings(gStringInt, 32)
             lblCntState.Text = "WebRTC"
             DisplayPairing(True)
             startup.Start()
@@ -241,17 +261,18 @@ Partial Public Class frmSrv
             Return
         End If
         SyncLock rtcLock
-            If Not IsRunning() OrElse rtcBrowser Is Nothing Then Return
+            If rtcBrowser Is Nothing Then Return
             Dim core = rtcBrowser.CoreWebView2
             If msg = "reset" OrElse msg = "lost" Then
                 rtcSession = 0
                 rtcSerial = 0
                 rtcLast = 0
                 rtcEnded = True
-                ResetPreviewControls()
+                If IsRunning() Then ResetPreviewControls()
                 lblCntState.Text = "WebRTC"
                 Return
             End If
+            If Not IsRunning() Then Return
             If msg Is Nothing OrElse msg.Length > MaxFrame + 32 OrElse Not msg.StartsWith("frame:", StringComparison.Ordinal) Then Return
             Dim parts = msg.Substring(6).Split(New Char() {":"c}, 3)
             Dim sid, serial As Long

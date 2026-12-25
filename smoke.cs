@@ -10,9 +10,9 @@ class Smoke:WheelSimuServer.frmSrv {
   try{
    Console.WriteLine("DOM clicking start");typeof(WheelSimuServer.frmSrv).GetField("driverReady",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(this,true);
    ((TabControl)Controls.Find("tacLinkMethod",true)[0]).SelectedIndex=1;
-   ((RadioButton)Controls.Find("optWebRTC",true)[0]).Checked=true;
    int original=ClientSize.Width;
-   ((Button)Controls.Find("btnStartSrv",true)[0]).PerformClick();
+   ((RadioButton)Controls.Find("optWebRTC",true)[0]).PerformClick();
+   if ((bool)field("serverRunning"))throw new Exception("unexpected driving");
    var view=(WebView2)field("rtcBrowser");
    view.NavigationStarting+=(o,e)=>Console.WriteLine("NAV "+e.Uri.Substring(0,Math.Min(38,e.Uri.Length))+" cancelled="+e.Cancel);
    view.NavigationCompleted+=(o,e)=>Console.WriteLine("RESULT "+e.IsSuccess+" "+e.WebErrorStatus);
@@ -23,12 +23,14 @@ class Smoke:WheelSimuServer.frmSrv {
     var v=await view.ExecuteScriptAsync("JSON.stringify([document.body.innerText.slice(0,110),document.querySelector('#offer')?.value.length])");
     if(i%6==0) Console.WriteLine("DOM "+v);
     if(v.Contains("5053") && await view.ExecuteScriptAsync("document.querySelector('#offer').value.length>30")=="true"){
-     await view.ExecuteScriptAsync("document.getElementById('show').click()");
+     Console.WriteLine("DOM QR before start");
      await Task.Delay(800);
      if(await view.ExecuteScriptAsync("!document.querySelector('#qr').hidden && document.querySelector('#qr').width>100")!="true") throw new Exception("no QR");
      foreach(Control ctrl in view.Parent.Controls)if(ctrl is Label && ctrl.Visible)throw new Exception("Page hidden by notice");
      if(ClientSize.Width!=2*original || view.Parent.Width!=original || view.Parent.Height!=ClientSize.Height) throw new Exception("panel size");
      var lan=field("lan");
+     ((Button)Controls.Find("btnStartSrv",true)[0]).PerformClick();
+     if(!(bool)field("serverRunning"))throw new Exception("start");
      await view.ExecuteScriptAsync("document.getElementById('collapse').click()");
      await Task.Delay(400);
      if(ClientSize.Width!=original || view.Visible || field("lan")!=lan || !(bool)field("serverRunning"))throw new Exception("panel collapse");
@@ -37,7 +39,10 @@ class Smoke:WheelSimuServer.frmSrv {
      if(ClientSize.Width!=2*original || field("lan")!=lan || !view.Visible)throw new Exception("panel restore");
      Console.WriteLine("PASS visible="+view.Visible+" QR + ICE offer + LAN listener");
      ((Button)Controls.Find("btnStartSrv",true)[0]).PerformClick();
-     if(ClientSize.Width!=original || (bool)field("serverRunning") || field("lan")!=null)throw new Exception("stop");
+     if(ClientSize.Width!=2*original || (bool)field("serverRunning") || field("lan")!=lan)throw new Exception("stop");
+     ((RadioButton)Controls.Find("optUDP",true)[0]).PerformClick();
+     if(ClientSize.Width!=original || field("lan")!=null)throw new Exception("switch");
+     Console.WriteLine("PASS panel independent of Start and Stop");
      Console.WriteLine("PASS panel hide/reopen, service stays up until Stop"); Environment.Exit(0);
     }
    }
