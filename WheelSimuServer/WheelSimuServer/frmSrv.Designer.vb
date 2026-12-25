@@ -40,7 +40,9 @@ Partial Class frmSrv
         Me.Label1 = New System.Windows.Forms.Label()
         Me.Label2 = New System.Windows.Forms.Label()
         Me.btnDRatio = New System.Windows.Forms.Button()
-        Me.btnNetMode = New System.Windows.Forms.Button()
+        Me.optUDP = New System.Windows.Forms.RadioButton()
+        Me.optTCP = New System.Windows.Forms.RadioButton()
+        Me.optWebRTC = New System.Windows.Forms.RadioButton()
         Me.lblNetMode = New System.Windows.Forms.Label()
         Me.gboxNetwork = New System.Windows.Forms.GroupBox()
         Me.tacLinkMethod = New System.Windows.Forms.TabControl()
@@ -214,24 +216,36 @@ Partial Class frmSrv
         Me.btnDRatio.Text = "SET"
         Me.btnDRatio.UseVisualStyleBackColor = True
         '
-        'btnNetMode
-        '
-        Me.btnNetMode.Location = New System.Drawing.Point(113, 1)
-        Me.btnNetMode.Name = "btnNetMode"
-        Me.btnNetMode.Size = New System.Drawing.Size(94, 28)
-        Me.btnNetMode.TabIndex = 71
-        Me.btnNetMode.Text = "UDP"
-        Me.btnNetMode.UseVisualStyleBackColor = True
-        '
-        'lblNetMode
-        '
-        Me.lblNetMode.AutoSize = True
-        Me.lblNetMode.Location = New System.Drawing.Point(6, 5)
+        Me.optUDP.Appearance = System.Windows.Forms.Appearance.Button
+        Me.optUDP.Location = New System.Drawing.Point(6, 2)
+        Me.optUDP.Name = "optUDP"
+        Me.optUDP.Size = New System.Drawing.Size(60, 28)
+        Me.optUDP.TabIndex = 70
+        Me.optUDP.Text = "UDP"
+        Me.optUDP.TextAlign = System.Drawing.ContentAlignment.MiddleCenter
+        Me.optUDP.UseVisualStyleBackColor = True
+        Me.optTCP.Appearance = System.Windows.Forms.Appearance.Button
+        Me.optTCP.Location = New System.Drawing.Point(69, 2)
+        Me.optTCP.Name = "optTCP"
+        Me.optTCP.Size = New System.Drawing.Size(60, 28)
+        Me.optTCP.TabIndex = 71
+        Me.optTCP.Text = "TCP"
+        Me.optTCP.TextAlign = System.Drawing.ContentAlignment.MiddleCenter
+        Me.optTCP.UseVisualStyleBackColor = True
+        Me.optWebRTC.Appearance = System.Windows.Forms.Appearance.Button
+        Me.optWebRTC.Location = New System.Drawing.Point(132, 2)
+        Me.optWebRTC.Name = "optWebRTC"
+        Me.optWebRTC.Size = New System.Drawing.Size(75, 28)
+        Me.optWebRTC.TabIndex = 72
+        Me.optWebRTC.Text = "WebRTC"
+        Me.optWebRTC.TextAlign = System.Drawing.ContentAlignment.MiddleCenter
+        Me.optWebRTC.UseVisualStyleBackColor = True
+        Me.lblNetMode.AutoSize = False
+        Me.lblNetMode.Location = New System.Drawing.Point(5, 34)
         Me.lblNetMode.Name = "lblNetMode"
-        Me.lblNetMode.Size = New System.Drawing.Size(101, 24)
-        Me.lblNetMode.TabIndex = 72
-        Me.lblNetMode.Text = "Net Mode:" & Global.Microsoft.VisualBasic.ChrW(13) & Global.Microsoft.VisualBasic.ChrW(10) & "(WeChat use UDP)"
-        Me.lblNetMode.TextAlign = System.Drawing.ContentAlignment.TopCenter
+        Me.lblNetMode.Size = New System.Drawing.Size(203, 23)
+        Me.lblNetMode.Visible = False
+        Me.lblNetMode.TextAlign = System.Drawing.ContentAlignment.MiddleCenter
         '
         'gboxNetwork
         '
@@ -277,7 +291,9 @@ Partial Class frmSrv
         '
         'TabPage2
         '
-        Me.TabPage2.Controls.Add(Me.btnNetMode)
+        Me.TabPage2.Controls.Add(Me.optUDP)
+        Me.TabPage2.Controls.Add(Me.optTCP)
+        Me.TabPage2.Controls.Add(Me.optWebRTC)
         Me.TabPage2.Controls.Add(Me.lblNetMode)
         Me.TabPage2.Controls.Add(Me.tboxIP)
         Me.TabPage2.Controls.Add(Me.btnIP)
@@ -375,7 +391,9 @@ Partial Class frmSrv
     Friend WithEvents Label1 As Label
     Friend WithEvents Label2 As Label
     Friend WithEvents btnDRatio As Button
-    Friend WithEvents btnNetMode As Button
+    Friend WithEvents optUDP As RadioButton
+    Friend WithEvents optTCP As RadioButton
+    Friend WithEvents optWebRTC As RadioButton
     Friend WithEvents lblNetMode As Label
     Friend WithEvents gboxNetwork As GroupBox
     Friend WithEvents gboxGame As GroupBox

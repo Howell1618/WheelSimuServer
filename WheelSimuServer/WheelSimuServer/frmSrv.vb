@@ -263,6 +263,7 @@ Public Class frmSrv
             gboxGame.Text = sStrings(gStringInt, 36)
             gboxData.Text = sStrings(gStringInt, 37)
             lblSwitchTestMode.Text = sStrings(gStringInt, 38)
+            optUDP.Checked = True
             lblNetMode.Text = sStrings(gStringInt, 39)
 
 
@@ -315,6 +316,7 @@ Public Class frmSrv
             If InitBluetooth() = True AndAlso mConnectMode = 0 Then
                 Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 43), ListBox1)
             Else
+                tacLinkMethod.SelectedTab = TabPage2
                 mConnectMode = 1
                 Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 47), ListBox1)
                 Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 44), ListBox1)
@@ -540,6 +542,7 @@ Public Class frmSrv
 
     Private Sub StopServer()
         Volatile.Write(serverRunning, False)
+        tacLinkMethod.Enabled = True
         CloseRtc()
         CloseTransport()
         If mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive Then
@@ -604,6 +607,7 @@ Public Class frmSrv
             ResetPreviewControls()
             PostUi(Sub()
                        If IsRunning() Then Return
+                       tacLinkMethod.Enabled = True
                        btnStartSrv.Text = sStrings(gStringInt, 26)
                        lblCntState.Text = sStrings(gStringInt, 17)
                    End Sub)
@@ -952,6 +956,12 @@ Public Class frmSrv
             Main_ShowinListBox(sStrings(gStringInt, 9), ListBox1)
             Return
         End If
+        mConnectMode = If(tacLinkMethod.SelectedTab Is TabPage2, 1, 0)
+        mFlag_TCP = optTCP.Checked
+        If mConnectMode = 1 AndAlso optWebRTC.Checked Then
+            OpenRtc()
+            Return
+        End If
         Try
             InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
             SingleX = InitSingleX
@@ -970,6 +980,7 @@ Public Class frmSrv
                 ' Discovery uses the same interface as the control listener.
                 StartPreviewDiscovery(IPData(1).Port, If(mFlag_TCP, "TCP", "UDP"))
             End If
+            tacLinkMethod.Enabled = False
             Volatile.Write(serverRunning, True)
             btnStartSrv.Text = sStrings(gStringInt, 32)
             lblCntState.Text = sStrings(gStringInt, 11)
@@ -995,26 +1006,15 @@ Public Class frmSrv
         End Try
     End Sub
 
-    Private Sub btnNetMode_Click(sender As Object, e As EventArgs) Handles btnNetMode.Click
-        If IsRunning() OrElse (mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive) Then Return
-        Try
+    Private Sub NetworkTabChanged(sender As Object, e As EventArgs) Handles tacLinkMethod.SelectedIndexChanged
+        If Not IsRunning() Then mConnectMode = If(tacLinkMethod.SelectedIndex = 1, 1, 0)
+    End Sub
 
-            If mConnectMode <> 1 Then
-                mConnectMode = 1
-                Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 44), ListBox1)
-                Exit Sub
-            End If
-
-            mFlag_TCP = Not mFlag_TCP
-            If mFlag_TCP Then
-                btnNetMode.Text = "TCP"
-            Else
-                btnNetMode.Text = "UDP"
-            End If
-
-        Catch ex As Exception
-            ShowErr(ex)
-        End Try
+    Private Sub WifiProtocolChanged(sender As Object, e As EventArgs) Handles optWebRTC.CheckedChanged
+        Dim pairing = optWebRTC.Checked
+        tboxIP.Visible = Not pairing
+        btnIP.Visible = Not pairing
+        lblNetMode.Visible = pairing
     End Sub
 
     Private Sub Form_FormClosing(ByVal sender As System.Object, ByVal e As System.Windows.Forms.FormClosingEventArgs) Handles MyBase.FormClosing

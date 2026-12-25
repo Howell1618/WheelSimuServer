@@ -16,17 +16,7 @@ Partial Public Class frmSrv
     Private rtcLast As Long
     Private rtcEnded As Boolean
 
-    Private Sub AddRtcButton() Handles MyBase.Shown
-        Dim h As Integer = Math.Max(36, Font.Height * 2 + 8)
-        Dim topY = ClientSize.Height
-        ClientSize = New Drawing.Size(ClientSize.Width, topY + h)
-        Dim b As New Button With {.Text = "WebRTC · iPhone / Web", .Left = 8, .Top = topY, .Width = ClientSize.Width - 16, .Height = h - 4}
-        AddHandler b.Click, AddressOf OpenRtc
-        Controls.Add(b)
-        b.BringToFront()
-    End Sub
-
-    Private Async Sub OpenRtc(sender As Object, e As EventArgs)
+    Private Async Sub OpenRtc()
         If rtcWindow IsNot Nothing Then
             rtcWindow.Activate()
             Return
@@ -52,6 +42,7 @@ Partial Public Class frmSrv
             AddHandler dlg.FormClosed, Sub()
                                            If rtcWindow Is dlg Then StopServer()
                                        End Sub
+            tacLinkMethod.Enabled = False
             Volatile.Write(serverRunning, True)
             btnStartSrv.Text = sStrings(gStringInt, 32)
             lblCntState.Text = "WebRTC"
