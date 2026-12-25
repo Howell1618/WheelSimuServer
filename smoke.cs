@@ -4,11 +4,11 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
 using System.Threading.Tasks;
 class Smoke:WheelSimuServer.frmSrv {
- protected override void OnLoad(EventArgs e) {}
+ protected override void OnLoad(EventArgs e) {Console.WriteLine("DOM onload");BeginInvoke((Action)Test);}
  object field(string n){return typeof(WheelSimuServer.frmSrv).GetField(n,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(this);}
  async void Test(){
   try{
-   typeof(WheelSimuServer.frmSrv).GetField("driverReady",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(this,true);
+   Console.WriteLine("DOM clicking start");typeof(WheelSimuServer.frmSrv).GetField("driverReady",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(this,true);
    ((TabControl)Controls.Find("tacLinkMethod",true)[0]).SelectedIndex=1;
    ((RadioButton)Controls.Find("optWebRTC",true)[0]).Checked=true;
    ((Button)Controls.Find("btnStartSrv",true)[0]).PerformClick();
@@ -33,5 +33,6 @@ class Smoke:WheelSimuServer.frmSrv {
    throw new Exception("window did not load");
   }catch(Exception ex){Console.WriteLine(ex);Environment.Exit(2);}
  }
- [STAThread] static void Main(){Application.EnableVisualStyles(); var f=new Smoke(); f.Shown+=delegate{f.BeginInvoke((Action)f.Test);}; Application.Run(f);}
+ [STAThread] static void Main(){var watchdog = new System.Threading.Thread(delegate(){System.Threading.Thread.Sleep(45000);Console.WriteLine("DOM timeout"); Environment.Exit(4);});watchdog.IsBackground=true;watchdog.Start();
+Application.ThreadException+=(o,t)=>{Console.WriteLine(t.Exception);Environment.Exit(5);};Console.WriteLine("DOM main"); Application.EnableVisualStyles(); var f=new Smoke();  Application.Run(f);}
 }
