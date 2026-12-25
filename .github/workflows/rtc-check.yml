@@ -1,0 +1,18 @@
+name: WebRTC local browser loopback
+on:
+  push:
+    branches: [test/webrtc-loopback-13]
+permissions:
+  contents: read
+jobs:
+  rtc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cp WheelSimuServer/WheelSimuServer/receiver.html rtc-test/
+          cd rtc-test
+          python -m venv env
+          env/bin/pip install playwright==1.52.0
+          env/bin/python check.py
