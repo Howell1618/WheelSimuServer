@@ -1,0 +1,41 @@
+name: WebView2 pairing window
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/rtc-window-19]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [net472]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - uses: actions/setup-dotnet@v4
+        if: matrix.target != 'net472'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Framework compatibility target
+        if: matrix.target == 'net472'
+        shell: pwsh
+        run: |
+          nuget restore WheelSimuServer/WheelSimuServer/packages.config -PackagesDirectory WheelSimuServer/packages -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild WheelSimuServer/WheelSimuServer/WheelSimuServer.vbproj /p:Configuration=Release /p:Platform=x86 /p:SignManifests=false /p:GenerateManifests=false /p:OutputPath=bin/ci/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item WheelSimuServer/WheelSimuServer/vJoyInterface.dll WheelSimuServer/WheelSimuServer/bin/ci/ -Force
+      - name: Open actual WebRTC window
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $src = Resolve-Path smoke.cs
+          cd WheelSimuServer/WheelSimuServer/bin/ci
+          & "$env:windir\Microsoft.NET\Framework\v4.0.30319\csc.exe" /platform:x86 /r:"WheelSimu Server.exe" /r:Microsoft.Web.WebView2.Core.dll /r:Microsoft.Web.WebView2.WinForms.dll $src
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          .\smoke.exe
+          exit $LASTEXITCODE
