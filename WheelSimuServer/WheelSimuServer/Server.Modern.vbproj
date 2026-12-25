@@ -18,6 +18,9 @@
     <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Rtc.vb" />
+    <EmbeddedResource Include="receiver.html"><LogicalName>WheelSimu.Rtc.html</LogicalName></EmbeddedResource>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <Compile Include="frmSrv.vb;frmSrv.Designer.vb;sString.vb;CommonCode.vb;Initial.vb;vJoyInterface.vb;My Project\*.Designer.vb;My Project\AssemblyInfo.vb" />
     <EmbeddedResource Include="frmSrv.resx"><DependentUpon>frmSrv.vb</DependentUpon></EmbeddedResource>
     <EmbeddedResource Include="My Project\Resources.resx"><LogicalName>WheelSimuServer.Resources.resources</LogicalName></EmbeddedResource>

@@ -540,6 +540,7 @@ Public Class frmSrv
 
     Private Sub StopServer()
         Volatile.Write(serverRunning, False)
+        CloseRtc()
         CloseTransport()
         If mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive Then
             If Not mT_Listener.Join(2000) Then

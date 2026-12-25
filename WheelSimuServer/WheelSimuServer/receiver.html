@@ -1,0 +1,87 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>body{background:#101d2a;color:#edf6ff;font:15px/1.5 "Segoe UI",sans-serif;margin:22px}textarea{background:#203448;color:white;width:100%;height:65px;padding:8px;box-sizing:border-box;border:1px solid #507185;border-radius:6px;resize:none}button{background:#67dbb0;color:#102122;font-size:15px;border:0;border-radius:7px;padding:8px 14px;margin:6px 8px 0 0}button:disabled{opacity:.45}p{color:#bccee0}#status{color:#72e4bc}</style>
+<h2>WheelSimu · WebRTC</h2>
+<p>电脑与 iPhone 连接同一局域网。请通过私聊传递配对文本，勿公开。驾驶时保留此窗口。</p>
+<label>1　把电脑文本发给手机，在盘魔中点「WebRTC 配对」<textarea id="offer" spellcheck="false" readonly></textarea></label>
+<button id="copy" disabled>复制电脑文本</button>
+<p><label>2　粘贴手机生成的回复<textarea id="answer" spellcheck="false" placeholder="WS2.…"></textarea></label></p>
+<button id="accept" disabled>完成配对</button><button id="reset">重新配对</button>
+<p id="status" role="status"></p>
+<script>
+const makePeer = () => new RTCPeerConnection({ iceServers: [] })
+async function localCode(pc, description) {
+  await pc.setLocalDescription(description)
+  if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
+    const finish = () => { clearTimeout(timer); pc.onicegatheringstatechange = null; resolve() }
+    const timer = setTimeout(finish, 5000)
+    pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') finish() }
+  })
+  const d = pc.localDescription
+  if (!d) throw Error('配对已取消')
+  return (d.type === 'offer' ? 'WS1.' : 'WS2.') + btoa(d.sdp)
+}
+function remoteCode(value, type) {
+  const raw = value.replace(/\s/g, '')
+  if (raw.length > 64000 || !raw.startsWith(type === 'offer' ? 'WS1.' : 'WS2.')) throw Error('请粘贴正确的配对文本')
+  const sdp = atob(raw.slice(4))
+  if (!/^m=application /m.test(sdp) || /^m=(?!application )/m.test(sdp)) throw Error('配对格式无效')
+  return { type, sdp }
+}
+const el = id => document.getElementById(id)
+const tell = msg => chrome.webview.postMessage(msg)
+const statusText = t => { el('status').textContent = t }
+let peer, data
+async function start() {
+  tell('reset')
+  if (peer) peer.close()
+  el('offer').value = el('answer').value = ''
+  el('copy').disabled = el('accept').disabled = true
+  statusText('正在生成电脑文本…')
+  const pc = peer = makePeer()
+  const ch = data = pc.createDataChannel('wheel-v1', { ordered:false, maxRetransmits:0 })
+  ch.onopen = () => {
+    if (peer !== pc) return
+    el('offer').value = el('answer').value = ''
+    el('copy').disabled = true
+    statusText('已配对 · 在手机驾驶界面点连接')
+  }
+  const lost = () => {
+    if (peer !== pc) return
+    peer = null
+    pc.close()
+    tell('lost')
+    statusText('连接已断开，请重新配对')
+  }
+  ch.onclose = ch.onerror = lost
+  pc.oniceconnectionstatechange = () => {
+    if (pc.iceConnectionState === 'failed') lost()
+  }
+  ch.onmessage = e => {
+    if (peer !== pc || typeof e.data !== 'string' || e.data.length > 560) return
+    if (/^\d{1,10}:\d{1,10}:(A=[^@]+@|STOP)$/.test(e.data)) tell('frame:' + e.data)
+  }
+  try {
+    const value = await localCode(pc, await pc.createOffer())
+    if (pc !== peer) return
+    el('offer').value = value
+    el('copy').disabled = el('accept').disabled = false
+    statusText('等待手机回复')
+  } catch(e) { if (pc === peer) statusText(e.message) }
+}
+chrome.webview.addEventListener('message', e => {
+  if (e.data === 'active') statusText('已连接 · 正在接收驾驶数据')
+  else if (e.data === 'neutral') statusText('输入已回中 · 等待手机重新连接')
+  else if (data && data.readyState === 'open' && data.bufferedAmount < 4096) data.send(e.data)
+})
+el('copy').onclick = () => { el('offer').select(); if (document.execCommand('copy')) statusText('已复制电脑文本') }
+el('accept').onclick = async () => {
+  const pc = peer
+  try {
+    await pc.setRemoteDescription(remoteCode(el('answer').value,'answer'))
+    el('accept').disabled = true
+    if (data.readyState !== 'open') statusText('正在建立直连… 若未成功请检查防火墙及局域网权限')
+  } catch(e) { statusText('手机回复无效，请检查配对文本或重新配对') }
+}
+el('reset').onclick = start
+start()
+</script></html>

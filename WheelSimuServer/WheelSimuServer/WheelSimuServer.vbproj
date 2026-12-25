@@ -123,6 +123,11 @@
     <Compile Include="sString.vb" />
     <Compile Include="vJoyInterface.vb" />
     <Compile Include="CommonCode.vb" />
+    <Compile Include="Rtc.vb" />
+    <EmbeddedResource Include="receiver.html"><LogicalName>WheelSimu.Rtc.html</LogicalName></EmbeddedResource>
+    <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>..\packages\Microsoft.Web.WebView2.1.0.2903.40\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath><Private>True</Private></Reference>
+    <Reference Include="Microsoft.Web.WebView2.WinForms"><HintPath>..\packages\Microsoft.Web.WebView2.1.0.2903.40\lib\net462\Microsoft.Web.WebView2.WinForms.dll</HintPath><Private>True</Private></Reference>
+    <Content Include="..\packages\Microsoft.Web.WebView2.1.0.2903.40\runtimes\win-x86\native\WebView2Loader.dll"><Link>WebView2Loader.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Compile Include="frmSrv.vb">
       <SubType>Form</SubType>
     </Compile>
