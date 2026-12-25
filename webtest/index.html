@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#080f17">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="WheelSimu">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-android.png">
+  <link rel="stylesheet" href="web.css?v=70221-r17">
+  <title>WheelSimu 7.0.2.21</title>
+</head>
+<body>
+  <canvas id="wheel" aria-label="WheelSimu 控制器"></canvas>
+  <button id="rtc-button" type="button">WebRTC 配对</button>
+  <dialog id="rtc-dialog" aria-labelledby="rtc-title">
+    <h2 id="rtc-title">WebRTC · 配对电脑</h2>
+    <div id="rtc-saved"></div>
+    <p id="rtc-hint" role="status"></p>
+    <section id="cert-guide" hidden>
+      <strong>首次连接 · iPhone 证书</strong>
+      <p id="cert-help"></p>
+      <div id="cert-files" hidden>
+        <div id="cert-code"></div>
+        <details><summary>完整 SHA-256 指纹</summary><code id="fingerprint"></code></details>
+        <label><input type="checkbox" id="verified"> 与自己电脑显示的核对码一致</label>
+        <div id="cert-links" hidden><a id="profile">下载证书描述文件</a><a id="cer">下载 .cer</a></div>
+      </div>
+      <ol>
+        <li>下载后若未弹出安装提示，在「文件」→「下载项」打开描述文件。若不支持，改用 .cer 或电脑导出。</li>
+        <li>打开「设置」→「已下载描述文件」→「安装」。仅安装本机生成的 WheelSimu 证书。</li>
+        <li>「设置」→「通用」→「关于本机」→「证书信任设置」，核对后启用这张根证书的完全信任。</li>
+      </ol>
+      <p>已信任仍失败？检查 IP、局域网权限、网络隔离和 TCP 5053 防火墙。也可以用下方手动配对，无需安装证书。</p>
+      <button id="cert-retry" type="button">已处理，重试连接</button>
+    </section>
+    <div id="devices"></div>
+    <button id="scan">扫描电脑二维码</button>
+    <video id="camera" autoplay muted playsinline hidden></video>
+    <details><summary>首次连接说明</summary><p>同一局域网内，在电脑 WIFI → WebRTC，选对本机 IP。请在此扫码，7.0.1.11 起可随码获取公有证书。配对后，在电脑点击「开始」启用驾驶。建议为电脑保留固定局域网 IP。</p></details>
+    <details id="manual"><summary>备用 · 手动配对</summary>
+    <label>1　粘贴电脑文本<textarea id="pc-code" maxlength="64000" placeholder="WS1.…" autocapitalize="off" spellcheck="false"></textarea></label>
+    <button type="button" id="generate">生成手机回复</button>
+    <label id="reply-label" hidden>2　将回复发回电脑，粘贴后点「完成配对」<textarea id="reply" readonly spellcheck="false"></textarea></label>
+    </details>
+    <div class="buttons"><button id="copy" hidden>复制回复</button><button id="unpair" hidden>断开</button><button id="dismiss">关闭</button></div>
+  </dialog>
+  <section id="exit-screen" hidden aria-label="控制已结束">
+    <div class="exit-content">
+      <h2>控制已结束</h2>
+      <p>电脑连接和传感器监听已停止。向上滑动即可返回 iPhone 主屏幕。</p>
+      <button id="exit-reopen" type="button">重新进入盘魔</button>
+    </div>
+  </section>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="safe-area" aria-hidden="true"></div>
+  <script src="app.js?v=70221-r16"></script>
+  <script src="jsQR.js?v=1"></script>
+  <script src="web-adapter.js?v=70221-r17"></script>
+</body>
+</html>
