@@ -19,7 +19,7 @@ $mac=[Security.Cryptography.HMACSHA256]::new($bytes)
 $msg='get|01234567890123456789012345678901'
 $tag=[BitConverter]::ToString($mac.ComputeHash([Text.Encoding]::ASCII.GetBytes($msg))).Replace('-','').ToLower()
 function Test-Pair {
-  $result= & curl.exe --noproxy "*" -fsS --max-time 10 --cacert test.pem -H 'Origin: https://wangcanhao-cmd.github.io' --data "$msg|$tag" "https://$($ip):5053/pair"
+  $result= & python.exe request.py $ip.ToString() "$msg|$tag"
   if($LASTEXITCODE){throw "TLS request failed"}
   return $result
 }
