@@ -17,6 +17,7 @@ class Smoke:WheelSimuServer.frmSrv {
    view.NavigationCompleted+=(o,e)=>Console.WriteLine("RESULT "+e.IsSuccess+" "+e.WebErrorStatus);
    for(int i=0;i<50;i++){
     await Task.Delay(500);
+    if(i%6==0) foreach(Control ctrl in view.Parent.Controls) if(ctrl is Label && ctrl.Visible)Console.WriteLine("DOM notice: "+ctrl.Text);
     if(view.CoreWebView2==null) continue;
     var v=await view.ExecuteScriptAsync("JSON.stringify([document.body.innerText.slice(0,110),document.querySelector('#offer')?.value.length])");
     if(i%6==0) Console.WriteLine("DOM "+v);
@@ -24,6 +25,7 @@ class Smoke:WheelSimuServer.frmSrv {
      await view.ExecuteScriptAsync("document.getElementById('show').click()");
      await Task.Delay(800);
      if(await view.ExecuteScriptAsync("!document.querySelector('#qr').hidden && document.querySelector('#qr').width>100")!="true") throw new Exception("no QR");
+     foreach(Control ctrl in view.Parent.Controls)if(ctrl is Label && ctrl.Visible)throw new Exception("Page hidden by notice");
      Console.WriteLine("PASS visible="+view.Visible+" QR + ICE offer + LAN listener");
      Environment.Exit(view.Visible?0:3);
     }
