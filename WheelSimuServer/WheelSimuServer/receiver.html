@@ -47,11 +47,13 @@ function remoteCode(value, type) {
 const el = id => document.getElementById(id)
 const tell = msg => chrome.webview.postMessage(msg)
 const statusText = t => { el('status').textContent = t }
-let peer, data, driving=false, showWhenReady=true
+let peer, data, driving=false, showWhenReady=false
 async function start() {
   tell('lan:offer:')
   tell('reset')
-  if (peer) peer.close()
+  const previous = peer
+  peer = null
+  if (previous) previous.close()
   el('offer').value = el('answer').value = ''
   el('copy').disabled = el('accept').disabled = true
   statusText('正在生成电脑文本…')
@@ -77,6 +79,9 @@ async function start() {
   ch.onclose = ch.onerror = lost
   pc.oniceconnectionstatechange = () => {
     if (pc.iceConnectionState === 'failed') lost()
+    if (pc.iceConnectionState === 'disconnected') setTimeout(()=>{
+      if(peer===pc && pc.iceConnectionState==='disconnected') lost()
+    },4000)
   }
   ch.onmessage = e => {
     if (peer !== pc || typeof e.data !== 'string' || e.data.length > 560) return
@@ -93,7 +98,7 @@ async function start() {
     el('copy').disabled = el('accept').disabled = false
     tell('lan:offer:' + value)
     statusText(driving?'驾驶已启动 · 等待手机':'配对就绪 · 驾驶未启动')
-  } catch(e) { if (pc === peer) statusText(e.message) }
+  } catch(e) { if (pc === peer) { statusText(e.message); setTimeout(()=>{if(peer===pc && !el('offer').value) start()},3000) } }
 }
 chrome.webview.addEventListener('message', e => {
   if (e.data.startsWith('lan:')) { lanEvent(e.data); return }
@@ -106,13 +111,17 @@ el('accept').onclick = async () => {
   const pc = peer
   try {
     tell('lan:offer:')
-    await pc.setRemoteDescription(remoteCode(el('answer').value,'answer'))
+    const answer=remoteCode(el('answer').value,'answer')
+    const ch=data
+    setTimeout(()=>{if(peer===pc && ch.readyState!=='open') start()},8000)
+    await pc.setRemoteDescription(answer)
+    if(pc!==peer)return
     el('accept').disabled = true
     if (data.readyState !== 'open') {
-      statusText('已收到手机回复 · 正在建立直连…')
-      setTimeout(()=>{if(peer===pc && data.readyState!=='open') start()},20000)
+      statusText('正在建立直连 · 8 秒未连通将自动更新配对信息')
+
     }
-  } catch(e) { statusText('手机回复无效，请刷新连接'); if(pc===peer)tell('lan:offer:'+el('offer').value) }
+  } catch(e) { if(pc===peer){statusText('手机回复无效，正在重新准备配对…');start()} }
 }
 let qrTimer
 function hideQR() {

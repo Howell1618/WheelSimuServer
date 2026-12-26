@@ -53,6 +53,7 @@ Partial Public Class frmSrv
     Private rtcToggle As Button
     Private compactWidth As Integer
 
+    Private pairingExpanded As Boolean
     Private Sub DisplayPairing(expand As Boolean)
         If rtcWindow Is Nothing Then Return
         SuspendLayout()
@@ -61,7 +62,10 @@ Partial Public Class frmSrv
             If Not expand AndAlso rtcBrowser IsNot Nothing AndAlso rtcBrowser.CoreWebView2 IsNot Nothing Then
                 rtcBrowser.CoreWebView2.PostWebMessageAsString("lan:hide")
             End If
-            rtcWindow.Visible = expand
+            ' Keep WebView2 running outside the compact client area.
+            pairingExpanded = expand
+            rtcWindow.TabStop = expand
+            If rtcBrowser IsNot Nothing Then rtcBrowser.TabStop = expand
             ClientSize = New Drawing.Size(compactWidth * If(expand, 2, 1), ClientSize.Height)
             If expand Then
                 Dim area = Screen.FromControl(Me).WorkingArea
@@ -114,7 +118,6 @@ Partial Public Class frmSrv
 
     Private Async Sub OpenRtc()
         If rtcWindow IsNot Nothing Then
-            DisplayPairing(True)
             Return
         End If
         If IsRunning() OrElse (mT_Listener IsNot Nothing AndAlso mT_Listener.IsAlive) Then
@@ -146,11 +149,11 @@ Partial Public Class frmSrv
             notice.BringToFront()
             Controls.Add(dlg)
             rtcToggle = New Button With {.Name = "togglePairing", .Location = PointToClient(lblNetMode.PointToScreen(Drawing.Point.Empty)), .Size = lblNetMode.Size}
-            AddHandler rtcToggle.Click, Sub() DisplayPairing(Not dlg.Visible)
+            AddHandler rtcToggle.Click, Sub() DisplayPairing(Not pairingExpanded)
             Controls.Add(rtcToggle)
             rtcToggle.BringToFront()
             lblCntState.Text = "WebRTC"
-            DisplayPairing(True)
+            DisplayPairing(False)
             startup.Start()
             Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WheelSimu", "WebRTC")
             Dim env = Await CoreWebView2Environment.CreateAsync(Nothing, folder)
@@ -196,6 +199,7 @@ Partial Public Class frmSrv
                                                             lblCntState.Text = "WebRTC"
                                                         End If
                                                         If ready Then HandleRtc(msg)
+                                                      If msg = "lan:init" AndAlso pairingExpanded Then core.PostWebMessageAsString("lan:display")
                                                     Catch ex As Exception
                                                         StopServer()
                                                         ShowErr(ex)
