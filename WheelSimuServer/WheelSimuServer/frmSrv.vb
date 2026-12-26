@@ -91,7 +91,7 @@ Public Class frmSrv
     End Sub
 
     Private Sub ResetPreviewControls()
-        lastOutputTitle = 0
+        lastOutputTick = 0
         sCheckCode = 0
         connectedShown = False
         compactFeedback = False
@@ -238,6 +238,12 @@ Public Class frmSrv
 
 
     Private Sub frmSrv_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
+        Me.Text = "WheelSimu Server " & My.Application.Info.Version.ToString() & " x64"
+        outputLine.Visible = False
+        outputLine.AutoEllipsis = True
+        outputLine.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
+        outputLine.Height = ListBox1.ItemHeight * 2
+        Controls.Add(outputLine)
         Dim PIDList() As String
         Dim MyPID As String
 
@@ -310,8 +316,7 @@ Public Class frmSrv
 
             vJoy.FfbRegisterGenCB(New vJoyInterfaceWrap.vJoy.FfbCbFunc(AddressOf FfbFunction1), CType(Nothing, Object))
             driverReady = True
-            Me.Text &= "  |  vJoy #" & ReportId.ToString()
-            deviceTitle = Me.Text
+            Main_ShowinListBox("vJoy #" & ReportId.ToString() & If(gStringInt = 1, " 初始化成功", " initialized"), ListBox1)
 
             Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 10), ListBox1)
             'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
@@ -402,17 +407,18 @@ Public Class frmSrv
 
     'Fill the data structure with data collected from the controls
     'Then send to vJoy Device
-    Private deviceTitle As String
-    Private lastOutputTitle As Long
+    Private ReadOnly outputLine As New System.Windows.Forms.Label()
+    Private fullLogHeight As Integer
+    Private lastOutputTick As Long
     Private lastDeviceRetry As Long
 
     Private Sub ShowOutput(ByVal detail As String)
-        If String.IsNullOrEmpty(deviceTitle) Then Return
+        If Not Volatile.Read(mFlag_DataChange) OrElse IsDisposed OrElse Disposing Then Return
         If Me.InvokeRequired Then
             PostUi(Sub() ShowOutput(detail))
             Return
         End If
-        Me.Text = deviceTitle & "  |  " & detail
+        outputLine.Text = detail
     End Sub
 
     Private Function js_update(ByVal Action As String) As Boolean
@@ -514,8 +520,8 @@ Public Class frmSrv
                     applied = vJoy.UpdateVJD(ReportId, Report)
                 End If
             End If
-            If Action = "UPDATE" AndAlso driverReady AndAlso (lastOutputTitle = 0 OrElse AgeMs(lastOutputTitle) >= 150) Then
-                lastOutputTitle = Stopwatch.GetTimestamp()
+            If Action = "UPDATE" AndAlso driverReady AndAlso Volatile.Read(mFlag_DataChange) AndAlso (lastOutputTick = 0 OrElse AgeMs(lastOutputTick) >= 150) Then
+                lastOutputTick = Stopwatch.GetTimestamp()
                 If applied Then
                     ShowOutput("X=" & Report.AxisX & " Y=" & Report.AxisY & " Z=" & Report.AxisZ & " Btn=" & Report.Buttons & " CC=" & sCheckCode)
                 Else
@@ -1146,6 +1152,17 @@ Public Class frmSrv
 
     Private Sub btnTest_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles btnTest.Click
         Volatile.Write(mFlag_DataChange, Not Volatile.Read(mFlag_DataChange))
+        If mFlag_DataChange Then
+            fullLogHeight = ListBox1.Height
+            ListBox1.Height = fullLogHeight - outputLine.Height
+            outputLine.SetBounds(ListBox1.Left, ListBox1.Bottom, ListBox1.Width, fullLogHeight - ListBox1.Height)
+            outputLine.Text = If(gStringInt = 1, "等待操控数据…", "Waiting for control data...")
+            outputLine.Visible = True
+            lastOutputTick = 0
+        Else
+            outputLine.Visible = False
+            ListBox1.Height = fullLogHeight
+        End If
         'Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 21) & IIf(mFlag_DataChange = True, sStrings(gStringInt, 22), sStrings(gStringInt, 23)), ListBox1)
         btnTest.Text = sStrings(gStringInt, 21) & IIf(mFlag_DataChange = True, sStrings(gStringInt, 22), sStrings(gStringInt, 23))
 

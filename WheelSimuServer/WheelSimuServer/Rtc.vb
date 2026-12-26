@@ -89,14 +89,14 @@ Partial Public Class frmSrv
     End Sub
 
     Private Sub StartDriving()
-        lastOutputTitle = 0
+        lastOutputTick = 0
         InitSingleX = CDbl(vJoyAxisMax) / WheelMaxAngle
         SingleX = InitSingleX
         ShakeRange = 0
         ResetPreviewControls()
         tacLinkMethod.Enabled = False
         ShowOutput("WebRTC - waiting for input")
-        lastOutputTitle = 0
+        lastOutputTick = 0
         Volatile.Write(serverRunning, True)
         btnStartSrv.Text = sStrings(gStringInt, 32)
         lblCntState.Text = "WebRTC"

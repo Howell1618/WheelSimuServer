@@ -45,7 +45,7 @@ jobs:
           [Environment]::CurrentDirectory = $PWD.Path
           $env:PATH = "$PWD;" + $env:PATH
           $asm = [Reflection.Assembly]::LoadFrom((Resolve-Path 'WheelSimu Server.exe').Path)
-          if ($asm.GetName().ProcessorArchitecture -ne 'Amd64' -or $asm.GetName().Version.ToString() -ne '7.0.1.16'){throw 'Incorrect server version or architecture'}
+          if ($asm.GetName().ProcessorArchitecture -ne 'Amd64' -or $asm.GetName().Version.ToString() -ne '7.0.2.1'){throw 'Incorrect server version or architecture'}
           $wrap = [Reflection.Assembly]::LoadFrom((Resolve-Path 'vJoyInterfaceWrap.dll').Path)
           $t = $wrap.GetType('vJoyInterfaceWrap.vJoy+JoystickState',$true)
           $size = [Runtime.InteropServices.Marshal]::SizeOf([type]$t)
@@ -57,5 +57,5 @@ jobs:
           if(!(Test-Path WebView2Loader.dll)){throw 'Missing WebView2'}
       - uses: actions/upload-artifact@v4
         with:
-          name: WheelSimuServer-7.0.1.16-net472-x64
+          name: WheelSimuServer-7.0.2.1-net472-x64
           path: WheelSimuServer/WheelSimuServer/bin/ci/
