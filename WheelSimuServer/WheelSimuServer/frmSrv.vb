@@ -91,6 +91,8 @@ Public Class frmSrv
     End Sub
 
     Private Sub ResetPreviewControls()
+        lastOutputTitle = 0
+        sCheckCode = 0
         connectedShown = False
         compactFeedback = False
         feedbackHz = 0
@@ -308,6 +310,8 @@ Public Class frmSrv
 
             vJoy.FfbRegisterGenCB(AddressOf FfbFunction1, Nothing)
             driverReady = True
+            Me.Text &= "  |  vJoy #" & ReportId.ToString()
+            deviceTitle = Me.Text
 
             Me.Invoke(New wt_chaozuoLBox(AddressOf Main_ShowinListBox), sStrings(gStringInt, 10), ListBox1)
             'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
@@ -398,6 +402,19 @@ Public Class frmSrv
 
     'Fill the data structure with data collected from the controls
     'Then send to vJoy Device
+    Private deviceTitle As String
+    Private lastOutputTitle As Long
+    Private lastDeviceRetry As Long
+
+    Private Sub ShowOutput(ByVal detail As String)
+        If String.IsNullOrEmpty(deviceTitle) Then Return
+        If Me.InvokeRequired Then
+            PostUi(Sub() ShowOutput(detail))
+            Return
+        End If
+        Me.Text = deviceTitle & "  |  " & detail
+    End Sub
+
     Private Function js_update(ByVal Action As String) As Boolean
         Dim Report As vJoyInterfaceWrap.vJoy.JoystickState
         Dim ButtonCount As Integer = 2
@@ -490,7 +507,22 @@ Public Class frmSrv
             Next
 
             'Send info to selected vJoy Device
-            js_update = vJoy.UpdateVJD(ReportId, Report)
+            Dim applied As Boolean = vJoy.UpdateVJD(ReportId, Report)
+            If Not applied AndAlso Action = "UPDATE" AndAlso driverReady AndAlso (lastDeviceRetry = 0 OrElse AgeMs(lastDeviceRetry) >= 1000) Then
+                lastDeviceRetry = Stopwatch.GetTimestamp()
+                If vJoy.GetVJDStatus(CUInt(ReportId)) = VjdStat.VJD_STAT_FREE AndAlso vJoy.AcquireVJD(CUInt(ReportId)) Then
+                    applied = vJoy.UpdateVJD(ReportId, Report)
+                End If
+            End If
+            If Action = "UPDATE" AndAlso driverReady AndAlso (lastOutputTitle = 0 OrElse AgeMs(lastOutputTitle) >= 150) Then
+                lastOutputTitle = Stopwatch.GetTimestamp()
+                If applied Then
+                    ShowOutput("X=" & Report.AxisX & " Y=" & Report.AxisY & " Z=" & Report.AxisZ & " Btn=" & Report.Buttons & " CC=" & sCheckCode)
+                Else
+                    ShowOutput("WRITE FAILED")
+                End If
+            End If
+            js_update = applied
 
 
         Catch ex As Exception
@@ -857,6 +889,7 @@ Public Class frmSrv
         If Not js_update("UPDATE") Then
             If AgeMs(lastVJoyErrorTick) >= 1000 OrElse lastVJoyErrorTick = 0 Then
                 lastVJoyErrorTick = Stopwatch.GetTimestamp()
+                ShowOutput("WRITE FAILED")
                 Dim deviceStatus As String = vJoy.GetVJDStatus(CUInt(ReportId)).ToString()
                 PostUi(Sub() Main_ShowinListBox("vJoy update failed; device " & ReportId.ToString() & ": " & deviceStatus & "; control not applied.", ListBox1))
             End If
