@@ -1011,6 +1011,52 @@ Public Class frmSrv
         End Try
     End Sub
 
+    Private rememberMode As Boolean = False
+    Private Shared Function ModePath() As String
+        Return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WheelSimu", "connection-mode.txt")
+    End Function
+
+    Private Sub RestoreMode(sender As Object, e As EventArgs) Handles MyBase.Shown
+        Try
+            Dim path = ModePath()
+            If Not System.IO.File.Exists(path) Then Return
+            Dim mode = System.IO.File.ReadAllText(path).Trim()
+            Select Case mode
+                Case "Bluetooth"
+                    ' Keep the existing startup fallback to Wi-Fi when Bluetooth is unavailable.
+                    Return
+                Case "UDP", "TCP", "WebRTC"
+                    tacLinkMethod.SelectedTab = TabPage2
+                    Select Case mode
+                        Case "TCP"
+                            optTCP.Checked = True
+                        Case "WebRTC"
+                            optWebRTC.Checked = True
+                            OpenRtc()
+                        Case Else
+                            optUDP.Checked = True
+                    End Select
+            End Select
+        Catch ex As Exception
+            System.Diagnostics.Debug.WriteLine(ex.Message)
+        Finally
+            rememberMode = True
+        End Try
+    End Sub
+
+    Private Sub RememberConnection(sender As Object, e As EventArgs) Handles tacLinkMethod.SelectedIndexChanged, optUDP.CheckedChanged, optTCP.CheckedChanged, optWebRTC.CheckedChanged
+        If Not rememberMode OrElse Disposing OrElse IsDisposed OrElse tacLinkMethod.SelectedIndex < 0 Then Return
+        If TypeOf sender Is System.Windows.Forms.RadioButton AndAlso Not DirectCast(sender, System.Windows.Forms.RadioButton).Checked Then Return
+        Try
+            Dim mode As String = If(tacLinkMethod.SelectedTab Is TabPage1, "Bluetooth", If(optWebRTC.Checked, "WebRTC", If(optTCP.Checked, "TCP", "UDP")))
+            Dim path = ModePath()
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path))
+            System.IO.File.WriteAllText(path, mode)
+        Catch ex As Exception
+            System.Diagnostics.Debug.WriteLine(ex.Message)
+        End Try
+    End Sub
+
     Private Sub NetworkTabChanged(sender As Object, e As EventArgs) Handles tacLinkMethod.SelectedIndexChanged
         If IsRunning() Then Return
         mConnectMode = If(tacLinkMethod.SelectedIndex = 1, 1, 0)
@@ -1035,6 +1081,8 @@ Public Class frmSrv
             e.Cancel = True
             Return
         End If
+        If driverReady AndAlso Not System.IO.File.Exists(ModePath()) Then RememberConnection(Me, EventArgs.Empty)
+        rememberMode = False
         If ReportId > 0 Then vJoy.RelinquishVJD(CUInt(ReportId))
     End Sub
 
