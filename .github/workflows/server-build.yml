@@ -16,7 +16,7 @@ jobs:
         shell: pwsh
         run: |
           Invoke-WebRequest 'https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/SDK.zip' -OutFile sdk.zip
-          Get-FileHash sdk.zip | Format-List
+          if((Get-FileHash sdk.zip).Hash -ne '0E796B185B66819D5FBEAE645F3F038ECBFBBDE837D3D3F06CBA82AE1DB07C67'){throw 'Unexpected vJoy SDK hash'}
           Expand-Archive sdk.zip -DestinationPath vendor
           $files = Get-ChildItem vendor -Recurse -Filter '*.dll'
           $files | ForEach-Object { Write-Host $_.FullName $_.VersionInfo.FileVersion }
@@ -28,6 +28,11 @@ jobs:
       - name: Build x64
         shell: pwsh
         run: |
+          $ref = "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2"
+          Invoke-WebRequest 'https://raw.githubusercontent.com/BrunnerInnovation/vJoy/bd268d1fa5934a900a79e76e519d4aa804e0ee3d/apps/common/vJoyInterfaceCS/vJoyInterfaceWrap/Wrapper.cs' -OutFile Wrapper.cs
+          '[assembly:System.Reflection.AssemblyVersion("2.2.2.0")][assembly:System.Reflection.AssemblyFileVersion("2.2.2.0")][assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]' | Set-Content Version.cs
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /noconfig /nostdlib /target:library /platform:x64 /unsafe "/r:$ref\mscorlib.dll" "/r:$ref\System.dll" "/r:$ref\System.Core.dll" /out:WheelSimuServer/WheelSimuServer/vJoyInterfaceWrap.dll Wrapper.cs Version.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           nuget restore WheelSimuServer/WheelSimuServer/packages.config -PackagesDirectory WheelSimuServer/packages -NonInteractive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           msbuild WheelSimuServer/WheelSimuServer/WheelSimuServer.vbproj /p:Configuration=Release /p:Platform=x64 /p:SignManifests=false /p:GenerateManifests=false /p:OutputPath=bin/ci/
@@ -44,6 +49,7 @@ jobs:
           $t = $wrap.GetType('vJoyInterfaceWrap.vJoy+JoystickState',$true)
           $size = [Runtime.InteropServices.Marshal]::SizeOf([type]$t)
           Write-Host "JoystickState size $size"
+          if($size -ne 124){throw "Unexpected report size: $size"}
           $joy = New-Object vJoyInterfaceWrap.vJoy
           Write-Host "Driver installed on runner:" $joy.vJoyEnabled()
           Write-Host "Server type:" ($asm.GetTypes() | Where-Object Name -eq 'frmSrv')
