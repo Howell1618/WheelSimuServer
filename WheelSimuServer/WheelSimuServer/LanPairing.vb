@@ -214,9 +214,13 @@ Public NotInheritable Class LanPairing
                         If n = 10 AndAlso hdr.Length >= 4 AndAlso hdr.ToString(hdr.Length - 4, 4) = vbCrLf & vbCrLf Then Exit While
                     End While
                     Dim headers = hdr.ToString()
-                    If Not headers.EndsWith(vbCrLf & vbCrLf) OrElse Not Regex.IsMatch(headers, "(?im)^Origin: *" & Regex.Escape(Origin) & "\r$") OrElse Not Regex.IsMatch(headers, "(?im)^Host: *" & Regex.Escape(Address) & ":5053\r$") Then Return
+                    If Not headers.EndsWith(vbCrLf & vbCrLf) OrElse Not Regex.IsMatch(headers, "(?im)^Host: *" & Regex.Escape(Address) & ":5053\r$") Then Return
                     Dim reply As String = ""
-                    If headers.StartsWith("POST /pair HTTP/1.1" & vbCrLf) Then
+                    If headers.StartsWith("GET /health HTTP/1.1" & vbCrLf) Then
+                        reply = "WheelSimu HTTPS 5053 OK"
+                    ElseIf Not Regex.IsMatch(headers, "(?im)^Origin: *" & Regex.Escape(Origin) & "\r$") Then
+                        Return
+                    ElseIf headers.StartsWith("POST /pair HTTP/1.1" & vbCrLf) Then
                         Dim matches = Regex.Matches(headers, "(?im)^Content-Length: *([0-9]{1,5})\r$")
                         If matches.Count <> 1 OrElse Regex.IsMatch(headers, "(?im)^Transfer-Encoding:") Then Return
                         Dim count = Integer.Parse(matches(0).Groups(1).Value)
@@ -232,7 +236,7 @@ Public NotInheritable Class LanPairing
                     ElseIf Not headers.StartsWith("OPTIONS /pair HTTP/1.1" & vbCrLf) Then
                         Return
                     End If
-                    Dim response = "HTTP/1.1 200 OK" & vbCrLf & "Access-Control-Allow-Origin: " & Origin & vbCrLf & "Access-Control-Allow-Methods: POST, OPTIONS" & vbCrLf & "Access-Control-Allow-Headers: Content-Type" & vbCrLf & "Access-Control-Allow-Private-Network: true" & vbCrLf & "Content-Type: text/plain" & vbCrLf & "Cache-Control: no-store" & vbCrLf & "Connection: close" & vbCrLf & "Content-Length: " & reply.Length & vbCrLf & vbCrLf & reply
+                    Dim response = "HTTP/1.1 200 OK" & vbCrLf & "Access-Control-Allow-Origin: " & Origin & vbCrLf & "Access-Control-Allow-Methods: GET, POST, OPTIONS" & vbCrLf & "Access-Control-Allow-Headers: Content-Type" & vbCrLf & "Access-Control-Allow-Private-Network: true" & vbCrLf & "Content-Type: text/plain" & vbCrLf & "Cache-Control: no-store" & vbCrLf & "Connection: close" & vbCrLf & "Content-Length: " & reply.Length & vbCrLf & vbCrLf & reply
                     Dim data = Encoding.ASCII.GetBytes(response)
                     stream.Write(data, 0, data.Length)
                 End Using
