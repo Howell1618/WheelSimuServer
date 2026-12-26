@@ -308,7 +308,7 @@ Public Class frmSrv
                 Err.Raise(4, "vJoy", sStrings(gStringInt, 9))
             End If
 
-            vJoy.FfbRegisterGenCB(AddressOf FfbFunction1, Nothing)
+            vJoy.FfbRegisterGenCB(New vJoyInterfaceWrap.vJoy.FfbCbFunc(AddressOf FfbFunction1), CType(Nothing, Object))
             driverReady = True
             Me.Text &= "  |  vJoy #" & ReportId.ToString()
             deviceTitle = Me.Text
