@@ -20,11 +20,21 @@
 3. **Connect your Android phone.** Put both devices on the same trusted local network. Select the PC in WheelSimu, or enter its LAN IPv4 address manually and match the PC's TCP/UDP mode (defaults: TCP 5050, UDP 5051). Allow access on private networks only.
 4. **Test before opening a game.** Run `joy.cpl` and test the vJoy device. Then map the controls in your game. X = steering, Y = throttle, Z = brake, Rx = handbrake, Ry = clutch.
 
-## 网页版 / Web controller
+## iPhone / iOS Safari 网页版 / Web controller
 
-7.0.1.16 同时保留 TCP、UDP、蓝牙和局域网 WebRTC。网页端（包括 iPhone Safari）请打开 [WheelSimu Web](https://wangcanhao-cmd.github.io/OpenAI-Pub/wheelsimu/?v=70221-r22)，按新版 ZIP 内的 README.txt 完成配对和连接。不要将配对二维码分享给他人。首次配对须按指南核对电脑证书；如果使用证书信任方式，请只信任自己的电脑。
+PC 7.0.1.16 提供 TCP、UDP、蓝牙及局域网 WebRTC 四种可选连接模式。iPhone Safari 网页版使用 WebRTC，不直接使用其他三种模式。
 
-7.0.1.16 retains TCP, UDP, Bluetooth and LAN WebRTC. For the [Web controller](https://wangcanhao-cmd.github.io/OpenAI-Pub/wheelsimu/?v=70221-r22), including iPhone Safari, follow the pairing instructions in README.txt inside the new ZIP. Keep pairing QR codes private and verify the certificate before trusting it.
+1. 在 Safari 打开 [盘魔网页版](https://wangcanhao-cmd.github.io/OpenAI-Pub/wheelsimu/)，分享 → 添加到主屏幕；如有「作为网页 App 打开」请开启。然后从主屏幕图标打开。
+2. 手机和电脑接入同一可信局域网，PC 选择 WIFI → WebRTC → 打开配对面板，手机进入 WebRTC 配对扫码。
+3. 网页自动检查 HTTPS；若成功则无需安装证书。失败且提示下载时，核对两端 16 位核对码，仅确认自有电脑证书。下载后 8 分钟内在设置的已下载描述文件中安装，之后在通用 → 关于本机 → 证书信任设置中开启对应证书的完全信任。返回盘魔重试。若不愿信任证书，请使用备用手动配对。
+4. 手机显示已配对后，电脑点开始，手机进入 PLAY 并点 Connect，先验证 vJoy 输入。完整的 [iPhone 完整流程](https://wangcanhao-cmd.github.io/OpenAI-Pub/wheelsimu/intro/#ios)；不要分享配对二维码或绕过不可信证书警告。
+
+The PC supports four selectable modes: TCP, UDP, Bluetooth and LAN WebRTC. The iPhone Safari app uses WebRTC, not direct TCP, UDP or Bluetooth.
+
+1. Open [WheelSimu Web](https://wangcanhao-cmd.github.io/OpenAI-Pub/wheelsimu/) in Safari, use Share → Add to Home Screen, enable Open as Web App if shown, and launch the Home Screen icon.
+2. On the same trusted LAN, choose WIFI → WebRTC on the PC and display its pairing QR code. Scan it inside WebRTC pairing on the phone.
+3. If HTTPS succeeds, skip certificate setup. If prompted after a failure, verify the 16-character code on both devices, then download, install the verified own-PC profile within eight minutes, and enable full trust in Settings → General → About → Certificate Trust Settings. Return to WheelSimu and retry or use manual pairing if you prefer not to trust the certificate.
+4. After Paired appears, click Start on the PC, enter PLAY and Connect on the phone, and test vJoy. See the [full iPhone installation and pairing instructions](https://wangcanhao-cmd.github.io/OpenAI-Pub/wheelsimu/intro/#ios-en). Keep QR codes private and do not bypass certificate warnings.
 
 ### 来源与校验 / Sources and checksums
 
